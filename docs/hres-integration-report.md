@@ -104,3 +104,37 @@ fresh image. Cluster `test_startup_slurm_files.sh`,
 `test_qfw_build_dependencies.sh` and `test_qfw_site_services.sh` pass. The
 production network-fetch Dockerfile was updated; the image actually built and
 run is the local-source evaluation Dockerfile, which tests the unpushed branch.
+
+## Phase 11 review
+
+Current QFw starts NWQSim with PRTE and fake IQM with `credential-mode: required`.
+The fake service uses a synthetic, root-owned file credential for the verified
+job owner. No QFw, admission or DEFw repository changes are needed. Fifteen
+actual-provider lifecycle cases pass (ten matrix cases plus five requeue,
+multi-QPM and application-context cases). The deterministic suite separately
+passes its lookup-denial fault test: `ESPANK_JOB_FAILURE` fails the job and
+releases its QPM reservation without draining the compute node.
+
+| Scenario | NWQSim job | Fake-IQM job | Observation |
+| --- | --- | --- | --- |
+| Accepted context | 18 | 19 | Accepted IDs delivered; provider and journal show released |
+| Classical wait | 21 | 23 | No HRES attempt while the node was occupied; automatic start after release |
+| Quantum wait | 24 | 25 | Credit exhaustion gives confirmed rollback, CPUAlloc=0 and HRES Used=0; automatic retry succeeds |
+| Permanent rejection | 26 | 27 | Credit request exceeds policy limit; held with no allocation |
+| Requeue | 37 | 38 | New SLUID and reservation ID; both execution sets released |
+| Multi-QPM rollback | 39 | 39 | Fake IQM accepts first, NWQSim delays; fake reservation released before retry |
+| Direct HRES/repeated steps | — | 40 | Identical accepted set across steps |
+| Heterogeneous placement | 41 | — | Both components receive the common accepted context |
+
+Unknown-node classical submissions are rejected before admission. The test
+uses an invalid node name because Slurm can accept an impossible node count
+as a pending job under its configured partition-limit policy. Requeue tests
+wait for actual application startup and bypass Slurm's two-minute requeue
+backoff with an explicit test-only StartTime update.
+
+A logging-enabled sample of 43 HRES responses measured 0.35–2388.87 ms, median
+81.84 ms. The largest response included cold service binding; the controller
+log recorded that lock delay. These are observed test timings, not a guarantee
+for a production workload. The gateway deadline is 2.5 seconds inside the
+helper's 3-second deadline. A separate stalled-transport test verifies a
+250 ms helper deadline.

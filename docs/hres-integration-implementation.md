@@ -427,29 +427,29 @@ dependency APIs.
 
 Depends on: 10. Add test orchestration/evidence in the cluster repository.
 
-- [ ] Start the existing NWQSim QPM using `config/nwqsim-site-runtime.yaml`
+- [x] Start the existing NWQSim QPM using `config/nwqsim-site-runtime.yaml`
   and the procedure in `docs/recipes/start-nwqsim-qpm.md`.
-- [ ] Start fake IQM using existing QFw fake-IQM service configuration and
+- [x] Start fake IQM using existing QFw fake-IQM service configuration and
   validate readiness and test-user credential selection.
-- [ ] For each backend, submit an accepted HRES job and verify classical/HRES
+- [x] For each backend, submit an accepted HRES job and verify classical/HRES
   commitment, reservation context, provider result and release.
-- [ ] Occupy classical nodes, submit a quantum job and verify pending status
+- [x] Occupy classical nodes, submit a quantum job and verify pending status
   with zero QPM reserve calls. Free nodes and observe automatic admission/start.
-- [ ] Exhaust quantum capacity, submit a job with available classical nodes and
+- [x] Exhaust quantum capacity, submit a job with available classical nodes and
   verify confirmed delay/rollback leaves no allocated resources. Free capacity
   and observe scheduling retry/start without operator release.
-- [ ] Submit a permanently rejected quantum workload and verify Slurm hold,
+- [x] Submit a permanently rejected quantum workload and verify Slurm hold,
   detailed qfw-slurm diagnostic and absence of launched application.
-- [ ] Submit invalid classical requirements and verify the actual Slurm
+- [x] Submit invalid classical requirements and verify the actual Slurm
   rejection with no reservation attempt.
-- [ ] Test multi-QPM normal rollback, repeated application steps, direct HRES
+- [x] Test multi-QPM normal rollback, repeated application steps, direct HRES
   submission, group-zero/nonzero placement, known-set revoke and normal cancel.
-- [ ] Verify existing user credential selection and API-key binding and release
+- [x] Verify existing user credential selection and API-key binding and release
   cleanup using NWQSim's configured mode and fake-IQM test credentials.
-- [ ] Record job IDs, backend/service IDs, known reservation sets, HRES usage,
+- [x] Record job IDs, backend/service IDs, known reservation sets, HRES usage,
   callback latency and redacted logs for every scenario.
 
-- [ ] Phase 11 test and review: run the applicable checks/tests, review the
+- [x] Phase 11 test and review: run the applicable checks/tests, review the
   resulting changes and evidence against every item listed in this phase,
   resolve any omissions or failures, and record the commands and results.
   Mark this phase complete only after the review confirms all listed work
@@ -457,6 +457,12 @@ Depends on: 10. Add test orchestration/evidence in the cluster repository.
 
 Check: both backends exercise the actual Slurm lifecycle and pass the same
 normal accept/delay/reject and cleanup checks.
+
+> Phase 11 evidence: ten real-provider matrix cases and five additional
+> requeue/multi-QPM/context cases pass against NWQSim and credential-backed
+> fake IQM. Lookup-denial fault test passes without draining the node.
+> Observed 43 HRES responses: median 81.84 ms, maximum 2388.87 ms (cold binding),
+> within the 2.5 s gateway / 3 s helper deadlines. Job evidence is in the report.
 
 ## 12. Run end-to-end QFw examples and complete evaluation
 
