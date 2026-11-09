@@ -21,12 +21,28 @@ driver, protocol, job-submit hook, gateway verifier and journal were inspected.
 The existing metadata verifier performs synchronous controller queries, so it
 cannot be used unchanged by HRES pre-run.
 
-## Phase 2 work
+## Phase 2 review
 
 Added a background metadata snapshot reader with nonblocking callback reads,
 UID/SLUID matching, age checks and complete snapshot replacement. Its RPC runs
-outside the cache lock. Wiring to the lifecycle path and submission validation
-remain to be completed before phase 2 is checked off.
+outside the cache lock. Slurm JOB_INFO nests SLUID under `step_id`; refresh
+normalizes that field. Lifecycle handling consumes this reader rather than
+issuing a callback RPC. Missing/mismatched metadata returns temporary failure.
+
+| Field | Current authoritative source |
+| --- | --- |
+| Job ID, UID, execution SLUID | HRES callback matched against cached JOB_INFO |
+| Group, account, QOS, priority, effective time limit | JOB_INFO background snapshot |
+| Username | NSS lookup of the snapshot UID |
+| Heterogeneous membership | JOB_INFO het_job_id and component owner fields |
+| Workload and named QPUs | Callback arguments compared with JOB_INFO licenses |
+| Site resource/service identities | Protected native plugin configuration |
+
+Live Slurm job 1 deferred on its first scheduling pass until its snapshot was
+published. Its next pass reserved, ran `printenv QFW_RESERVATIONS`, printed
+`[["nwqsim","1"]]`, and released at epilog. The admission backend in this
+initial scheduler check was the explicitly labeled deterministic fixture.
+Real NWQSim and fake-IQM execution remain separate phase 12 requirements.
 
 ## Verification
 
@@ -41,6 +57,10 @@ Commands and results are recorded below as they complete.
 - Existing cluster image provides Lua 5.4, MUNGE and QFw dependencies. A separate
   temporary toolbox container is compiling the existing Slurm source out of
   tree; the Slurm repository remains unmodified.
+- Current container aggregate CTest: 10/10 passed, including Lua, native
+  gateway-client exchange, Python/native interop, MUNGE driver/gateway system
+  tests and install-tree smoke. Existing Slurm compiled and installed as
+  `26.11.0-0rc1` with `hres_lua.so`.
 
 ## Resource model correction
 

@@ -98,28 +98,28 @@ Read gateway `slurm_verifier.py:VerifiedJob`, `defw_client.py:_admission_payload
 `slurm/job_submit.lua`, and the existing Slurm HRES Lua `_push_job` and
 `_finish_prerun` implementations.
 
-- [ ] Define a field/source table for cluster, job ID, SLUID, canonical group ID,
+- [x] Define a field/source table for cluster, job ID, SLUID, canonical group ID,
   component membership, UID/GID/username, account/QOS/priority, resolved
   walltime, nodes/layers, workload and credential selection.
-- [ ] Implement metadata capture/refresh within qfw-slurm using submission/
+- [x] Implement metadata capture/refresh within qfw-slurm using submission/
   modification hooks and gateway-side Slurm reads outside callback handling.
   Match metadata to callback UID/job/execution and canonical quantum request.
-- [ ] Implement readiness handling: a missing or stale matching snapshot defers
+- [x] Implement readiness handling: a missing or stale matching snapshot defers
   admission before any QPM reserve. Verify snapshot refresh can progress while
   the job remains pending.
-- [ ] Resolve partition/default walltime and time-limit changes through
+- [x] Resolve partition/default walltime and time-limit changes through
   authoritative current Slurm fields. Validate finite admission limits and
   define handling for an unlimited request using configured site policy.
-- [ ] Resolve user/group identity for provider credential selection using the
+- [x] Resolve user/group identity for provider credential selection using the
   job owner, preserving account and workload data used by the current adapter.
-- [ ] Implement safe lock ordering for metadata reads, application lookup and
+- [x] Implement safe lock ordering for metadata reads, application lookup and
   callback operations. Snapshot refresh performs controller RPC outside locks
   needed by synchronous HRES callbacks.
-- [ ] Record detailed QPM diagnostics in qfw-slurm logs/journal and return
+- [x] Record detailed QPM diagnostics in qfw-slurm logs/journal and return
   current HRES error codes. Verify the actual Slurm hold reason: its second Lua
   return value is payload, not a custom error message.
 
-- [ ] Phase 2 test and review: run the applicable checks/tests, review the
+- [x] Phase 2 test and review: run the applicable checks/tests, review the
   resulting changes and evidence against every item listed in this phase,
   resolve any omissions or failures, and record the commands and results.
   Mark this phase complete only after the review confirms all listed work
@@ -127,6 +127,11 @@ Read gateway `slurm_verifier.py:VerifiedJob`, `defw_client.py:_admission_payload
 
 Check: metadata becomes ready using current interfaces; reserve/release
 callbacks complete without querying the controller or causing circular waits.
+
+> Phase 2 evidence: metadata reader tests pass for nested Slurm SLUID, UID,
+> age and blocked-refresh concurrency. Live Slurm job 1 deferred on its first
+> pass, then started after snapshot publication without a callback RPC.
+> Full container CTest: 10/10 passed with Lua and MUNGE available.
 
 ## 3. Consolidate resource mapping and generate HRES submissions
 
