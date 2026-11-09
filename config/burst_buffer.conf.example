@@ -1,5 +1,0 @@
-Directive=QFW
-Flags=DisablePersistent
-OtherTimeout=180
-StageInTimeout=3600
-StageOutTimeout=180

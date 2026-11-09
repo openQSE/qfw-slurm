@@ -57,7 +57,7 @@ is promoted into a cluster, place qfw-slurm-owned site configuration under
 
 ```bash
 test -x "${QFW_SLURM_PREFIX}/bin/qfw-slurm-driver"
-test -x "${QFW_SLURM_PREFIX}/libexec/qfw-slurm/qfw-slurm-bb"
+test -x "${QFW_SLURM_PREFIX}/libexec/qfw-slurm/qfw-slurm-hres"
 test -r "${QFW_SLURM_PREFIX}/share/man/man7/qfw-slurm.7"
 find "${QFW_SLURM_PREFIX}" -name spank_quantum.so -print -quit |
   grep -q .

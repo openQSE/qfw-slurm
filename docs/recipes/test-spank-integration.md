@@ -1,26 +1,32 @@
-# Test the Live Slurm Integration
+# Test the HRES Slurm integration
 
-This recipe validates allocation-time evaluation, final QPM reservation,
-application context injection, and allocation teardown. Run `man 7 qfw-slurm`
-for the lifecycle and allocator options. Run `man 8 qfw-slurm-bb` for helper
-states and recovery behavior.
+Use Slurm 26.11 with `hres/lua`, matching native libraries, MUNGE, a ready QPM
+and an authenticated gateway. Configure the gateway to use the same protected
+native resource mapping as the controller and remote plugin.
 
-## Prerequisites
+## Configure resources
 
-- A site directory service, QPM, and `qfw-slurm-gateway` are ready.
-- Slurm loads `spank_quantum.so` through `PlugStackConfig`.
-- `JobSubmitPlugins=lua` loads qfw-slurm's `job_submit.lua`.
-- `BurstBufferType=burst_buffer/lua` loads qfw-slurm's `burst_buffer.lua`.
-- `/etc/openqse/qfw-slurm/resources.lua`, `plugin.conf`, and
-  `burst-buffer.lua.conf` are root-owned and not writable by users.
-- The configured lifecycle state directory is owned by `SlurmUser` with mode
-  `0700` and remains local to the controller.
-- Compute nodes can reach the gateway endpoint and read their local protected
-  `/etc/openqse/qfw-slurm/plugin.conf`. They do not mount the gateway journal or
-  controller lifecycle state.
+Install `job_submit.lua` and `hres_qfw.lua` under `/etc/slurm`. Keep these and
+`/etc/openqse/qfw-slurm/plugin.conf` root-owned and not writable by users.
+Load `spank_quantum.so` through `PlugStackConfig`, and set `JobSubmitPlugins=lua`.
+Generate both views from the native resource mapping in the QFw environment:
 
-`qfw-slurm-burst-buffer.conf(5)`, `qfw-slurm-plugin.conf(5)`, and
-`qfw-slurm-gateway.yaml(5)` describe those files.
+```bash
+python -m qfw_slurm_gateway.resources \
+  --config /etc/openqse/qfw-slurm/plugin.conf \
+  --nodes 'c[1-8]' --partition normal --count 4 \
+  --lua-output /etc/openqse/qfw-slurm/resources.lua \
+  --yaml-output /etc/slurm/resources.yaml
+chmod 0644 /etc/slurm/resources.yaml /etc/openqse/qfw-slurm/resources.lua
+```
+
+Copy the protected HRES script and generated files to the matching local paths
+on compute nodes. Configure `slurm.resource-config` in gateway YAML to the
+native mapping path. The native helper defaults to
+`/usr/libexec/qfw-slurm/qfw-slurm-hres`; use generator `--helper` with a site
+prefix when needed. Restart Slurm after initial HRES configuration.
+The example native request deadline is 3000 ms. HRES pre-run holds the job lock,
+so choose a measured short bound and a gateway deadline within that bound.
 
 ## Allocate and inspect application context
 
@@ -78,43 +84,33 @@ qfw-deactivate
 The backend uses the reservation tuple injected into the `qfw-srun` step. It
 must not call the allocation reserve API again.
 
-## Terminate and verify release
+## Verify scheduling and cleanup
 
-Record `SLURM_JOB_ID`, then leave the allocation:
+Classical waiting must cause zero QPM reserve calls. Temporary quantum delay
+must leave the job pending, with node `CPUAlloc=0`, HRES `Used=0` and confirmed
+QPM rollback. A pending job can retain a tentative node name in JOB_INFO;
+check node allocation and license accounting to establish that resources are
+free. After capacity returns, Slurm retries without `scontrol release`.
+A permanent rejection produces `JobHeldAdmin`; inspect gateway diagnostics.
 
-```bash
-job_id="${SLURM_JOB_ID}"
-exit
-```
+For heterogeneous jobs place resource options on component zero. Applications
+can run with `srun --het-group=0` or `--het-group=1`. The hook suppresses
+inherited SPANK metadata on later components, because stock Slurm permits
+licenses only on the leader.
 
-On the service host, inspect the gateway journal:
-
-```bash
-qfw-slurm-gateway \
-  --config /etc/openqse/qfw-slurm/gateway.yaml \
-  status "${job_id}"
-```
-
-The allocation and all reservation rows must be `released`. An unresolved row
-remains available for administrator retry:
+After normal completion or cancellation, inspect the known attempt:
 
 ```bash
-qfw-slurm-gateway-launch \
-  --config /etc/openqse/qfw-slurm/gateway.yaml \
-  retry-release "${job_id}"
+qfw-slurm-gateway --config /etc/openqse/qfw-slurm/gateway.yaml status JOB_ID
 ```
 
-## Recovery checks
+The `hres_attempts` entry must be `released`. For incomplete known-ID cleanup,
+select the exact SLUID and attempt from that output and run:
 
-If a job remains in `BurstBufferStageIn`, inspect its protected state and the
-gateway log. An `evaluation-delayed` state is normal and must have no
-`reservations` field. A `reservation-delayed` state is normal while pre-run
-waits for the QPM with the nodes assigned. It must end in
-`reservation-accepted`, or in a cancelled job once the wait budget or the
-attempt limit is exhausted. A job that pre-run cancelled carries the reason
-in its `AdminComment` (`sacct -j <id> -X --format=State,AdminComment`), and
-the slurmctld log has the same message.
+```bash
+qfw-slurm-gateway-launch --config /etc/openqse/qfw-slurm/gateway.yaml \
+  retry-release JOB_ID --sluid EXECUTION --attempt-id ATTEMPT
+```
 
-If controller retry state cannot be written after QPMd commits a reservation,
-teardown still sends allocation-wide release using the configured cluster and
-job ID. The gateway journal is authoritative for both lookup and release.
+An uncertain reserve remains unresolved after known-ID cleanup. Do not release
+a held job until its existing reservation uncertainty is resolved operationally.

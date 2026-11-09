@@ -81,30 +81,15 @@ to select the release reason and
 .BI --request-id " id"
 to reuse a known request identity. Otherwise a nonzero unsigned request ID is
 generated.
-.SH JOURNAL STATES
-An allocation may be
-.BR reserving ,
-.BR extending ,
-.BR accepted ,
-.BR delayed ,
-.BR rejected ,
-.BR rolling-back ,
-.BR rolled-back ,
-.BR release-incomplete ,
-or
-.BR released .
-A reserve attempt that fails inside the gateway rolls back every reservation
-it had accepted. When the rollback completes, the allocation becomes
-.B rolled-back
-and the next reserve request for the job, under the same request identity or
-a new one, reserves again from the start. When the rollback does not complete,
-the allocation stays
-.B rolling-back
-with its failed reservation rows and every reserve request for the job is
-refused. An operator releases what the rollback left with
-.BR retry-release .
-Unresolved release results remain journaled for an operator retry. The gateway
-does not report them as released.
+.SH HRES JOURNAL STATES
+Status reports hres_attempts with scope CLUSTER:JOB:SLUID and attempt IDs.
+Accepted, rolled-back, release-pending, released and uncertain records retain
+known reservation IDs and cleanup results. An uncertain reserve response
+remains unresolved even when all known IDs are released.
+.PP
+For HRES cleanup supply both --sluid EXECUTION and --attempt-id ATTEMPT to
+retry-release. Select them from status output. This releases only known IDs
+for that exact attempt. It does not infer the result of a lost reserve call.
 .SH SECURITY
 The gateway accepts only MUNGE-authenticated sender UIDs listed by its
 configuration or otherwise authorized for the verified Slurm job. QPM
@@ -120,5 +105,4 @@ Default durable journal path in the packaged example.
 .BR qfw-slurm-driver (1),
 .BR qfw-slurm-gateway.yaml (5),
 .BR qfw-slurm (7),
-.BR qfw-slurm-gateway-launch (8),
-.BR qfw-slurm-bb (8)
+.BR qfw-slurm-gateway-launch (8)

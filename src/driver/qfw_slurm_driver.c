@@ -15,7 +15,6 @@
 
 enum driver_command {
 	DRIVER_COMMAND_NONE = 0,
-	DRIVER_COMMAND_EVALUATE,
 	DRIVER_COMMAND_RESERVE,
 	DRIVER_COMMAND_RELEASE,
 	DRIVER_COMMAND_GET_RESERVATIONS,
@@ -62,7 +61,7 @@ static void usage(FILE *stream)
 {
 	(void)fprintf(stream,
 		"usage: qfw-slurm-driver "
-		"<evaluate|reserve|get-reservations|release|lifecycle> [options]\n"
+		"<reserve|get-reservations|release|lifecycle> [options]\n"
 		"  --config PATH                 protected plugin config\n"
 		"  --cluster NAME                Slurm cluster name\n"
 		"  --job-id ID                   canonical Slurm job ID\n"
@@ -142,9 +141,7 @@ static int set_quantum_option(struct driver_options *options,
 
 static int command_from_name(const char *name, enum driver_command *command)
 {
-	if (strcmp(name, "evaluate") == 0)
-		*command = DRIVER_COMMAND_EVALUATE;
-	else if (strcmp(name, "reserve") == 0)
+	if (strcmp(name, "reserve") == 0)
 		*command = DRIVER_COMMAND_RESERVE;
 	else if (strcmp(name, "release") == 0)
 		*command = DRIVER_COMMAND_RELEASE;
@@ -409,8 +406,7 @@ static void print_json_string(const char *value)
 static void print_reserve(const struct driver_options *options,
 	const struct qfw_reserve_operation_result *result)
 {
-	const char *operation = options->command == DRIVER_COMMAND_EVALUATE ?
-		"evaluate" : "reserve";
+	const char *operation = "reserve";
 	size_t index;
 
 	if (options->json) {
@@ -421,8 +417,7 @@ static void print_reserve(const struct driver_options *options,
 		(void)printf(",\"diagnostic\":");
 		print_json_string(result->diagnostic);
 		(void)printf(",\"reservations\":%s}\n",
-			result->state == QFW_OPERATION_ACCEPTED &&
-			options->command != DRIVER_COMMAND_EVALUATE ?
+			result->state == QFW_OPERATION_ACCEPTED ?
 			result->reservations_json : "null");
 	} else {
 		(void)printf("%s request=%" PRIu64 " state=%s\n", operation,
@@ -440,8 +435,7 @@ static void print_reserve(const struct driver_options *options,
 					item->reservation_id);
 			(void)putchar('\n');
 		}
-		if (result->state == QFW_OPERATION_ACCEPTED &&
-		    options->command != DRIVER_COMMAND_EVALUATE)
+		if (result->state == QFW_OPERATION_ACCEPTED)
 			(void)printf("export QFW_RESERVATIONS='%s'\n",
 				result->reservations_json);
 	}
@@ -613,19 +607,13 @@ int main(int argc, char **argv)
 		return status;
 	}
 	if (options.command != DRIVER_COMMAND_RELEASE) {
-		if (options.command == DRIVER_COMMAND_EVALUATE)
-			(void)qfw_evaluate_operation(&client, &config,
-				&options.quantum, &options.allocation,
-				&reserve_result);
-		else
 			(void)qfw_reserve_operation(&client, &config,
 				&options.quantum, &options.allocation,
 				&reserve_result);
 		print_reserve(&options, &reserve_result);
 		status = reserve_exit_status(&reserve_result);
 		if (status != DRIVER_EXIT_OK ||
-		    options.command == DRIVER_COMMAND_RESERVE ||
-		    options.command == DRIVER_COMMAND_EVALUATE) {
+		    options.command == DRIVER_COMMAND_RESERVE) {
 			qfw_gateway_client_destroy(&client);
 			return status;
 		}

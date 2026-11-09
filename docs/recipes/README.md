@@ -37,7 +37,6 @@ man 1 qfw-squeue
 man 1 qfw_slurm_install.sh
 man 8 qfw-slurm-gateway
 man 8 qfw-slurm-gateway-launch
-man 8 qfw-slurm-bb
 man 7 qfw-slurm
 ```
 
@@ -46,5 +45,4 @@ Configuration references are in section 5:
 ```bash
 man 5 qfw-slurm-plugin.conf
 man 5 qfw-slurm-gateway.yaml
-man 5 qfw-slurm-burst-buffer.conf
 ```

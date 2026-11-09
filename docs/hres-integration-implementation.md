@@ -358,27 +358,32 @@ Check: existing QFw clients consume the same accepted reservation-set format.
 
 Depends on: 3 through 8.
 
-- [ ] Remove `slurm/burst_buffer.lua`, `slurm/qfw_slurm_bb.py`, their example
+- [x] Remove `slurm/burst_buffer.lua`, `slurm/qfw_slurm_bb.py`, their example
   configs, burst-buffer helper/manual pages and former wait/retry state.
-- [ ] Replace burst-buffer tests with HRES provider/helper tests and adapt the
+- [x] Replace burst-buffer tests with HRES provider/helper tests and adapt the
   standalone driver CLI and `tests/system/deterministic_gateway.py`.
-- [ ] Update `CMakeLists.txt`, `cmake/RunQfwSlurmInstallTreeSmoke.cmake`,
+- [x] Update `CMakeLists.txt`, `cmake/RunQfwSlurmInstallTreeSmoke.cmake`,
   `setup/qfw_slurm_install.sh`, relevant Python entry points, service unit
   and config examples to install the HRES integration.
-- [ ] Update `man/CMakeLists.txt`, driver/gateway/plugin/overview manuals,
+- [x] Update `man/CMakeLists.txt`, driver/gateway/plugin/overview manuals,
   README and recipes with current HRES configuration and operator commands.
-- [ ] Install the protected HRES script at the same controller/node path and
+- [x] Install the protected HRES script at the same controller/node path and
   verify current required plugins/dependencies and file permissions.
-- [ ] Run native, Lua, protocol, gateway, inspection, driver and install-tree
+- [x] Run native, Lua, protocol, gateway, inspection, driver and install-tree
   tests against the HRES artifacts.
 
-- [ ] Phase 9 test and review: run the applicable checks/tests, review the
+- [x] Phase 9 test and review: run the applicable checks/tests, review the
   resulting changes and evidence against every item listed in this phase,
   resolve any omissions or failures, and record the commands and results.
   Mark this phase complete only after the review confirms all listed work
   is implemented and verified, before starting dependent phases.
 
 Check: a fresh installation exposes HRES as the sole quantum lifecycle path.
+
+> Phase 9 evidence: 11/11 container CTest targets pass with installed HRES
+> artifacts, generated YAML, Lua, native/MUNGE system and install-tree checks.
+> Active README, manuals and recipes contain no former provider references.
+> Existing historical design/report documents remain historical sources.
 
 ## 10. Build and configure the cluster on hres-integration
 

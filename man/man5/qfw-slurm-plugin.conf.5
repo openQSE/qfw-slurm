@@ -53,8 +53,8 @@ IDs must be unique and nonempty.
 [gateway]
 host=slurmctld
 port=18095
-connect_timeout_ms=5000
-request_timeout_ms=120000
+connect_timeout_ms=1000
+request_timeout_ms=3000
 max_credential_bytes=65536
 expected_munge_uid=qfw-slurm
 
@@ -71,5 +71,4 @@ Packaged example when the installation prefix is
 .IR /usr .
 .SH SEE ALSO
 .BR qfw-slurm-driver (1),
-.BR qfw-slurm (7),
-.BR qfw-slurm-bb (8)
+.BR qfw-slurm (7)

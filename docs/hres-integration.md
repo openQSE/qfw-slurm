@@ -419,7 +419,8 @@ separation rather than assuming a distributed transaction.
 
 Retain remote SPANK's read-only gateway lookup and environment injection.
 Each application step receives the accepted `QFW_RESERVATIONS` JSON set for
-its current execution. The lookup must not reserve, extend, release, or poll.
+its current execution. The lookup must not reserve, extend, release, or poll QPM admission. A bounded
+wait for publication of RUNNING metadata is allowed after pre-run returns.
 An absent or unresolved reservation fails launch visibly.
 
 HRES payloads travel in step credentials and are visible to the user. Include
@@ -535,6 +536,9 @@ as evaluation requirements. HRES callbacks operate on job records; the current
 gateway canonicalizes heterogeneous components into an allocation identity.
 That behavior does not follow automatically from HRES.
 
+Stock Slurm accepts HRES licenses only on component zero. Translate inherited
+SPANK metadata there once; applications may use any component.
+
 Use the current Slurm group scheduling and cleanup paths. Establish how the
 full quantum request is attached and how every component retrieves its known
 accepted context. Test group-zero and nonzero application placement. Slurm
@@ -556,10 +560,11 @@ guarantee of background capacity reclamation.
 
 ## Health, latency, and configuration
 
-Use HRES maintenance to refresh QPM readiness and disable unavailable layers.
-Disabling a layer prevents new starts; marking it down can requeue running
-jobs, so reserve down for an explicit site failure policy. Health caching
-reduces unsuccessful attempts but never replaces final QPM admission.
+The provider leaves maintenance as a successful no-op. Each pre-run checks
+current QPM binding readiness before any reserve call. Unavailable readiness
+is a confirmed no-reservation delay. Site layer disable/down controls remain
+Slurm administration policy; this integration does not change running jobs
+from a cached health observation.
 
 Set an overall deadline for each synchronous callback request, including
 process launch, authentication, journal work, discovery, QPM operations, and

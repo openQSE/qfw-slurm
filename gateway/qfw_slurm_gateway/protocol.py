@@ -624,7 +624,7 @@ def _decode_workload(values: dict[Field, bytes]) -> Workload:
     )
 
 
-def _encode_service_result(result: ServiceResult, reserve: bool) -> bytes:
+def _encode_service_result(result: ServiceResult) -> bytes:
     nested = b"".join(
         (
             _text(Field.SERVICE_ID, result.service_id, MAX_SERVICE_ID),
@@ -653,7 +653,7 @@ def _encode_service_result(result: ServiceResult, reserve: bool) -> bytes:
             else b"",
         )
     )
-    if reserve and result.decision == AdmissionDecision.ACCEPTED:
+    if result.decision == AdmissionDecision.ACCEPTED:
         _uint(result.reservation_id, 64, "reservation_id", nonzero=True)
     elif result.reservation_id is not None:
         raise ProtocolError("result must not contain reservation_id")
@@ -664,27 +664,26 @@ def _encode_admission_response(
     response: ReserveResponse,
     correlation_id: int,
     message_type: MessageType,
-    reserve: bool,
 ) -> bytes:
-    _validate_admission_response(response, reserve)
+    _validate_admission_response(response)
     payload = _u64(Field.REQUEST_ID, response.request_id)
     payload += _u32(Field.ADMISSION_DECISION, response.decision)
     payload += b"".join(
-        _encode_service_result(item, reserve) for item in response.results
+        _encode_service_result(item) for item in response.results
     )
     return _frame(message_type, correlation_id, payload)
 
 
 def encode_reserve_response(response: ReserveResponse, correlation_id: int) -> bytes:
     return _encode_admission_response(
-        response, correlation_id, MessageType.RESERVE_RESPONSE, True
+        response, correlation_id, MessageType.RESERVE_RESPONSE
     )
 
 
 
 
 def _validate_admission_response(
-    response: ReserveResponse, reserve: bool
+    response: ReserveResponse
 ) -> None:
     _uint(response.request_id, 64, "request_id", nonzero=True)
     if not 0 < len(response.results) <= MAX_SERVICES:
@@ -701,8 +700,6 @@ def _validate_admission_response(
         _uint(item.reason_code, 64, "reason_code")
         if item.reservation_id is not None:
             _uint(item.reservation_id, 64, "reservation_id", nonzero=True)
-        if not reserve and item.reservation_id is not None:
-            raise ProtocolError("evaluate result contains reservation_id")
         if item.qpm_generation is not None:
             _uint(item.qpm_generation, 64, "qpm_generation")
         if item.qpm_runtime_id is not None:

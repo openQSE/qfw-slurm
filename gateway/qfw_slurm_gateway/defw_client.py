@@ -164,7 +164,7 @@ class QFwAdapter:
                 f"QPM {binding.service_id!r} reserve failed: {error}"
             ) from error
         try:
-            return self._normalize_admission(binding, raw, reserve=True)
+            return self._normalize_admission(binding, raw)
         except QFwAdapterError as error:
             reservation_id = _accepted_reservation_id(raw)
             if reservation_id is not None:
@@ -235,7 +235,7 @@ class QFwAdapter:
         return result
 
     def _normalize_admission(
-        self, binding: QPMBinding, raw: Any, reserve: bool
+        self, binding: QPMBinding, raw: Any
     ) -> ServiceResult:
         if not isinstance(raw, dict):
             raise QFwAdapterError("QPM admission returned a non-mapping")
@@ -266,22 +266,20 @@ class QFwAdapter:
             or not 0 <= reason < 1 << 32
         ):
             raise QFwAdapterError("QPM admission returned an invalid reason code")
-        if reserve and decisions[status] == AdmissionDecision.ACCEPTED and (
+        if decisions[status] == AdmissionDecision.ACCEPTED and (
             reservation_id is None
             or not 0 < reservation_id < 1 << 64
         ):
             raise QFwAdapterError(
                 "accepted QPM reservation lacks a valid reservation ID"
             )
-        if not reserve and reservation_id is not None:
-            raise QFwAdapterError("QPM evaluation returned a reservation ID")
         diagnostic = raw.get("message") or raw.get("reason")
         return ServiceResult(
             service_id=binding.service_id,
             decision=decisions[status],
             reason_code=reason,
             reservation_id=reservation_id
-            if reserve and decisions[status] == AdmissionDecision.ACCEPTED
+            if decisions[status] == AdmissionDecision.ACCEPTED
             else None,
             retry_after_ns=_optional_int(raw.get("retry_after_ns")),
             estimated_start_ns=_optional_int(raw.get("estimated_start_ns")),

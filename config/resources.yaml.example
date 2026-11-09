@@ -1,0 +1,33 @@
+# Generated from plugin.conf.example; regenerate for site nodes and capacity.
+- resource: qpu_nwqsim
+  mode: MODE_1
+  plugin:
+    type: hres/lua
+    config:
+    - name: path
+      value: /etc/slurm/hres_qfw.lua
+    - name: helper
+      value: /usr/libexec/qfw-slurm/qfw-slurm-hres
+    - name: client_config
+      value: /etc/openqse/qfw-slurm/plugin.conf
+  layers:
+  - layer_name: nwqsim
+    nodes:
+    - c[1-8]
+    count: 4
+- resource: qpu_ornl_iqm_20q
+  mode: MODE_1
+  plugin:
+    type: hres/lua
+    config:
+    - name: path
+      value: /etc/slurm/hres_qfw.lua
+    - name: helper
+      value: /usr/libexec/qfw-slurm/qfw-slurm-hres
+    - name: client_config
+      value: /etc/openqse/qfw-slurm/plugin.conf
+  layers:
+  - layer_name: ornl-iqm-20q
+    nodes:
+    - c[1-8]
+    count: 4

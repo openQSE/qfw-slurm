@@ -9,15 +9,15 @@ The repository provides:
 - `spank_quantum.so`, which collects bounded requirements at `salloc` or
   `sbatch` time and retrieves already accepted tuples from the gateway for
   application steps.
-- Slurm job-submit and burst-buffer Lua providers, which evaluate QPM
-  admission before node assignment, reserve after node assignment, and
-  release during allocation teardown.
+- A job-submit hook and synchronous HRES Lua provider. Admission runs after
+  tentative classical selection and before allocation commit. Confirmed
+  quantum delay leaves the job pending for Slurm to retry.
 - `qfw-slurm-gateway`, which authenticates requests, verifies Slurm jobs,
   discovers QPM services through DEFw, and maintains the SQLite journal.
 - `qfw-slurm-driver`, which exercises the shared lifecycle operations without
   loading SPANK or linking with libslurm.
 
-Native and Python components communicate through QSGP version 1 using bounded,
+Native and Python components communicate through QSGP version 2 using bounded,
 network-byte-order records protected by MUNGE.
 
 ## Documentation
@@ -30,10 +30,8 @@ man 1 qfw-slurm-driver
 man 1 qfw_slurm_install.sh
 man 8 qfw-slurm-gateway
 man 8 qfw-slurm-gateway-launch
-man 8 qfw-slurm-bb
 man 5 qfw-slurm-plugin.conf
 man 5 qfw-slurm-gateway.yaml
-man 5 qfw-slurm-burst-buffer.conf
 ```
 
 The [recipe index](docs/recipes/README.md) provides standard and non-standard
@@ -43,7 +41,7 @@ workflows.
 ## Build and install
 
 The full native build requires a C11 compiler, CMake 3.20 or newer, Slurm
-development files, libmunge, and MUNGE development headers. Gateway tests also
+26.11 development files with HRES, libmunge, and MUNGE development headers. Gateway tests also
 require Python 3.10 or newer, PyYAML, and pytest.
 
 Install build requirements into the QFw virtual environment selected by the
@@ -65,3 +63,8 @@ into only the selected Python environment. See the recipe index for versioned
 site prefixes and verification procedures. Installed examples for protected
 site files are under `share/qfw-slurm/config`; the packaged service unit is
 `qfw-slurm-gateway.service`.
+
+The [HRES design](docs/hres-integration.md), [checklist](docs/hres-integration-implementation.md)
+and [report](docs/hres-integration-report.md) describe the integration. Generate
+HRES and submission policy from the protected native mapping as shown in the
+[live integration recipe](docs/recipes/test-spank-integration.md).

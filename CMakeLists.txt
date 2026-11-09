@@ -69,7 +69,6 @@ target_compile_options(qfw_slurm_operations PRIVATE
 set_target_properties(qfw_slurm_operations PROPERTIES
 	POSITION_INDEPENDENT_CODE ON)
 
-if(QFW_SLURM_BUILD_DRIVER)
 	add_executable(qfw-slurm-hres src/driver/qfw_slurm_hres.c)
 	target_include_directories(qfw-slurm-hres PRIVATE src/protocol)
 	target_link_libraries(qfw-slurm-hres PRIVATE qfw_slurm_client)
@@ -77,6 +76,7 @@ if(QFW_SLURM_BUILD_DRIVER)
 		-Wall -Wextra -Werror -Wpedantic)
 	install(TARGETS qfw-slurm-hres
 		RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/qfw-slurm)
+if(QFW_SLURM_BUILD_DRIVER)
 	add_executable(qfw-slurm-driver src/driver/qfw_slurm_driver.c)
 	target_link_libraries(qfw-slurm-driver PRIVATE qfw_slurm_operations)
 	target_compile_options(qfw-slurm-driver PRIVATE
@@ -104,6 +104,7 @@ endif()
 install(FILES
 	config/plugin.conf.example
 	config/resources.lua.example
+	config/resources.yaml.example
 	config/gateway.yaml.example
 	config/plugstack.conf.example
 	config/qfw-slurm-gateway.env.example
