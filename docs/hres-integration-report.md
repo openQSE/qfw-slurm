@@ -81,3 +81,26 @@ hres-node2; both printed `[["nwqsim","17"]]`. A ten-case scheduler suite passed,
 including group waits and release after a group-one application failure. The
 latter tests task-failure cleanup, not an artificially forced select_nodes
 failure between component commits.
+
+## Phase 10 review
+
+QFw-SLURM-Cluster now builds the HRES branch, selects Slurm `9879f060` and QFw
+`04dcc73`, generates resource YAML/Lua from the native mapping, and installs
+matching scripts/helper paths. The production gateway deadline is 2.5 seconds
+inside the native 3-second deadline. The native mapping contains no secrets
+and is root-owned/readable by the gateway service.
+
+The isolated evaluation build uses current local sources. Image
+`sha256:ced3c8439a0fe5a57d53d7ba79b24b8649a3eb5d67070d5cf912a874d5f36643`
+contains qfw-slurm `ed6a285` and QFw `04dcc73`. Admission is `ab80d45`; DEFw
+is `87b8090`. The dependency image is
+`sha256:c5bddd3b02a99b7e942c1a1e360f1e28c8432b86c8147cb1de646b6e44075759`.
+NWQSim binaries and Python dependencies are reused from that immutable image;
+Slurm and QFw/admission/scheduler/DEFw are rebuilt. Installed module imports and
+`hres_lua.so` were checked. Slurm reports `26.11.0-0rc1`.
+
+All 11 CTest targets and all 11 live scheduler contract tests passed in the
+fresh image. Cluster `test_startup_slurm_files.sh`,
+`test_qfw_build_dependencies.sh` and `test_qfw_site_services.sh` pass. The
+production network-fetch Dockerfile was updated; the image actually built and
+run is the local-source evaluation Dockerfile, which tests the unpushed branch.

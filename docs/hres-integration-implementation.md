@@ -143,7 +143,7 @@ Files: `src/plugin/spank_quantum.c`, `src/native/options.c`,
 `plugin_config.c`, `slurm/job_submit.lua`, config mapping examples;
 new `config/resources.yaml.example` and mapping generation code as needed.
 
-- [x] Retain the existing ten QPU/workload options on allocator SPANK and their
+- [x] Retain the existing nine QPU/workload options on allocator SPANK and their
   validation, numeric bounds and remote metadata propagation.
 - [x] Establish one protected site mapping for public QPU name, HRES layer,
   QPM service, eligible nodes and partition policy. Generate required Lua/YAML/
@@ -394,21 +394,21 @@ Files: `Dockerfile`, `do_build.sh`, `do_qfw_build.sh`,
 `config/qfw-slurm/`, `test_scripts/test_startup_slurm_files.sh`,
 `test_scripts/test_qfw_build_dependencies.sh` and cluster recipes.
 
-- [ ] Set qfw-slurm build inputs to branch `hres-integration` and record the immutable
+- [x] Set qfw-slurm build inputs to branch `hres-integration` and record the immutable
   revision used by the image.
-- [ ] Select the current existing Slurm revision with the required HRES plugin
+- [x] Select the current existing Slurm revision with the required HRES plugin
   and runtime dependencies, and record current QFw/admission/DEFw revisions.
-- [ ] Replace Dockerfile burst-buffer copies/links/assertions with HRES script,
+- [x] Replace Dockerfile burst-buffer copies/links/assertions with HRES script,
   native helper, `resources.yaml`, generated mappings and startup assertions.
-- [ ] Update `slurm.conf` for HRES and retained SPANK/job-submit integration,
+- [x] Update `slurm.conf` for HRES and retained SPANK/job-submit integration,
   replacing its quantum burst-buffer configuration.
-- [ ] Install current credential-provider, gateway and simulator configuration
+- [x] Install current credential-provider, gateway and simulator configuration
   with correct ownership and paths.
-- [ ] Update build/startup tests and cluster recipes for the new installation.
-- [ ] Build a fresh image, start the cluster and verify actual loaded Slurm
+- [x] Update build/startup tests and cluster recipes for the new installation.
+- [x] Build a fresh image, start the cluster and verify actual loaded Slurm
   plugins and imported QFw/admission Python modules.
 
-- [ ] Phase 10 test and review: run the applicable checks/tests, review the
+- [x] Phase 10 test and review: run the applicable checks/tests, review the
   resulting changes and evidence against every item listed in this phase,
   resolve any omissions or failures, and record the commands and results.
   Mark this phase complete only after the review confirms all listed work
@@ -416,6 +416,12 @@ Files: `Dockerfile`, `do_build.sh`, `do_qfw_build.sh`,
 
 Check: images and runtime use the recorded qfw-slurm HRES revision and existing
 dependency APIs.
+
+> Phase 10 evidence: current-source image ced3c8439a0f built successfully.
+> It rebuilds Slurm 9879f060 and QFw 04dcc73 with pinned submodules, using
+> qfw-slurm ed6a285. Its 11/11 CTest targets and 11 live scheduler tests pass.
+> Cluster startup, dependency and site-service shell tests pass. Both actual
+> QPMs report ready; fake IQM uses a synthetic file-backed root credential.
 
 ## 11. Run cluster lifecycle tests against NWQSim and fake IQM
 
