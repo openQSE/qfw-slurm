@@ -51,7 +51,8 @@ For known-ID cleanup, use qfw-slurm-gateway-launch retry-release JOB
 Releasing known IDs cannot resolve an unknown reserve result.
 .SH LIMITATIONS
 Requires current Slurm 26.11 HRES APIs and matching native headers/libraries.
-Pending quantum resource edits require resubmission; partition updates must
+Quantum resource, walltime, account and QOS edits require resubmission;
+partition updates must
 remain permitted by the generated policy. Finite walltime is required.
 QFw reserve deduplication, authenticated caller-to-owner enforcement inside
 QFw, and autonomous reservation expiration remain existing future work.

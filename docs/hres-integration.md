@@ -368,6 +368,12 @@ never from user-supplied plugin arguments. The implementation must verify
 multi-resource charging and job-node eligibility against the selected
 HRES parser and scheduler before finalizing the generated request syntax.
 
+Quantum workload, walltime, account and QOS changes require resubmission.
+These admission inputs must not change between snapshot publication and a
+callback, which exposes only job ID, SLUID, UID and selected nodes. The
+modification hook rejects those edits; it validates partition edits against
+site policy and permits unrelated changes such as comments.
+
 ## Admission and allocation lifecycle
 
 ### Controller pre-run

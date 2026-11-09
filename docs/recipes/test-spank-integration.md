@@ -92,6 +92,8 @@ QPM rollback. A pending job can retain a tentative node name in JOB_INFO;
 check node allocation and license accounting to establish that resources are
 free. After capacity returns, Slurm retries without `scontrol release`.
 A permanent rejection produces `JobHeldAdmin`; inspect gateway diagnostics.
+Quantum workload, walltime, account and QOS edits require resubmission so
+metadata publication cannot race an admission-input change.
 
 For heterogeneous jobs place resource options on component zero. Applications
 can run with `srun --het-group=0` or `--het-group=1`. The hook suppresses

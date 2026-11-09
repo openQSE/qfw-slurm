@@ -138,3 +138,9 @@ log recorded that lock delay. These are observed test timings, not a guarantee
 for a production workload. The gateway deadline is 2.5 seconds inside the
 helper's 3-second deadline. A separate stalled-transport test verifies a
 250 ms helper deadline.
+
+Final metadata review made quantum walltime/account/QOS edits require
+resubmission, alongside workload edits. Current HRES callbacks cannot identify
+a change to those fields between snapshot refresh and admission. The
+modification hook enforces their immutability and permits unrelated comments;
+Lua tests and a live held-job modification check pass.

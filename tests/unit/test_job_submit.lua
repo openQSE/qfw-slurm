@@ -109,3 +109,14 @@ check(slurm_job_submit(member, {quantum={flag_default=1}}, 0) == slurm.SUCCESS,
 check(member.licenses == nil, "only group zero carries HRES licenses")
 check(slurm_job_modify({partition="denied"}, job, {}, 0) == slurm.ERROR,
 	"partition change must enforce resource policy")
+job.time_limit = 5
+check(slurm_job_modify({time_limit=10}, job, {}, 0) == slurm.ERROR,
+	"walltime updates must not race admission metadata")
+check(slurm_job_modify({time_limit=4294967295}, job, {}, 0) == slurm.ERROR,
+	"unlimited walltime is an explicit update, not the unchanged sentinel")
+check(slurm_job_modify({account="another"}, job, {}, 0) == slurm.ERROR,
+	"account updates must not race credential scope")
+check(slurm_job_modify({qos="another"}, job, {}, 0) == slurm.ERROR,
+	"QOS updates must not race admission scope")
+check(slurm_job_modify({time_limit=4294967294, name="renamed"}, job, {}, 0) == slurm.SUCCESS,
+	"unrelated pending edits remain allowed")

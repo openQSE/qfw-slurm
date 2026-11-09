@@ -210,6 +210,17 @@ function slurm_job_submit(job_desc, part_list, submit_uid)
 end
 
 function slurm_job_modify(job_desc, job_ptr, part_list, modify_uid)
+	if job_ptr.licenses and string.find(job_ptr.licenses, "qpu_", 1, true) then
+		-- These admission inputs are absent from the HRES callback. Keep
+		-- them immutable so an update cannot race the background snapshot.
+		local time = job_desc.time_limit
+		if (time and time ~= 4294967294 and time ~= job_ptr.time_limit) or
+			(job_desc.account and job_desc.account ~= job_ptr.account) or
+			(job_desc.qos and job_desc.qos ~= job_ptr.qos) then
+			slurm.user_msg("qfw-slurm: resubmit to change quantum walltime, account or QOS")
+			return slurm.ERROR
+		end
+	end
 	if job_desc.partition and not validate_hres(job_ptr.licenses, job_desc.partition) then
 		slurm.user_msg("qfw-slurm: quantum resources are not allowed in partition")
 		return slurm.ERROR
