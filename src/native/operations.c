@@ -180,42 +180,6 @@ int qfw_reserve_operation(const struct qfw_gateway_client *client,
 		&result->response, result);
 }
 
-int qfw_evaluate_operation(const struct qfw_gateway_client *client,
-	const struct qfw_plugin_config *config,
-	const struct qfw_quantum_options *options,
-	const struct qfw_allocation_context *allocation,
-	struct qfw_reserve_operation_result *result)
-{
-	int status;
-
-	if (client == NULL || config == NULL || options == NULL ||
-	    allocation == NULL || result == NULL)
-		return -1;
-	memset(result, 0, sizeof(*result));
-	status = qfw_build_reserve_request(config, options,
-		allocation->cluster_name, allocation->canonical_job_id,
-		allocation->allocation_epoch, allocation->job_uid,
-		allocation->job_gid, allocation->has_hetero,
-		allocation->hetero_job_id, allocation->hetero_component,
-		allocation->walltime_ns, &result->request,
-		result->diagnostic, sizeof(result->diagnostic));
-	if (status != 0) {
-		result->state = QFW_OPERATION_INVALID;
-		return 0;
-	}
-	result->request.request_id = qfw_request_id(
-		allocation->cluster_name, allocation->canonical_job_id,
-		allocation->allocation_epoch, QSGP_EVALUATE_REQUEST);
-	status = qfw_gateway_evaluate(client, &result->request,
-		&result->response, &result->call_error);
-	if (status != QFW_GATEWAY_OK) {
-		map_call_failure(&result->state, result->diagnostic,
-			sizeof(result->diagnostic), &result->call_error);
-		return 0;
-	}
-	return admission_response_process(&result->request,
-		&result->response, result, false);
-}
 
 static bool terminal_release_state(uint32_t state)
 {

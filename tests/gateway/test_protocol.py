@@ -3,15 +3,34 @@ from __future__ import annotations
 import os
 import subprocess
 import struct
+import json
 
 import pytest
+
+from qfw_slurm_gateway import protocol
+
+
+def test_hres_document_preserves_integer_precision():
+    document = {"operation": "release", "payload": str(2**64 - 1)}
+    frame = protocol._frame(protocol.MessageType.HRES_REQUEST, 2**64 - 1,
+                            protocol._tlv(protocol.Field.HRES_DOCUMENT, json.dumps(document).encode()))
+    header, request = protocol.decode_request(frame)
+    assert header.correlation_id == 2**64 - 1
+    assert request.document == document
+
+
+@pytest.mark.parametrize("raw", [b"[]", b'{"uid":1,"uid":2}', b'{"n":NaN}',
+                                  b"{}" + b" " * 32768, b"\xff", b""])
+def test_hres_document_rejects_malformed_or_oversize_input(raw):
+    frame = protocol._frame(protocol.MessageType.HRES_REQUEST, 1,
+                            protocol._tlv(protocol.Field.HRES_DOCUMENT, raw))
+    with pytest.raises(protocol.ProtocolError):
+        protocol.decode_request(frame)
 
 from qfw_slurm_gateway.protocol import (
     HEADER_SIZE,
     AdmissionDecision,
     ErrorResponse,
-    EvaluateRequest,
-    EvaluateResponse,
     Field,
     GatewayError,
     GetReservationsRequest,
@@ -27,8 +46,6 @@ from qfw_slurm_gateway.protocol import (
     bounded_diagnostic,
     decode_request,
     decode_get_reservations_response,
-    encode_evaluate_request,
-    encode_evaluate_response,
     encode_error_response,
     encode_get_reservations_request,
     encode_get_reservations_response,
@@ -69,26 +86,8 @@ def test_reserve_request_round_trip() -> None:
     assert decoded == request
 
 
-def test_evaluate_request_round_trip() -> None:
-    request = EvaluateRequest(**reserve_request().__dict__)
-    header, decoded = decode_request(encode_evaluate_request(request, 98))
-    assert header.correlation_id == 98
-    assert decoded == request
-    assert isinstance(decoded, EvaluateRequest)
 
 
-def test_evaluate_requires_workload() -> None:
-    request = EvaluateRequest(
-        request_id=1,
-        cluster_name="test-cluster",
-        canonical_job_id=42,
-        job_uid=1001,
-        job_gid=1001,
-        workload=None,
-        service_ids=("nwqsim-site",),
-    )
-    with pytest.raises(ProtocolError, match="requires a workload"):
-        decode_request(encode_evaluate_request(request, 98))
 
 
 def test_release_request_round_trip() -> None:
@@ -163,31 +162,8 @@ def test_inconsistent_response_is_rejected() -> None:
         encode_reserve_response(response, 1)
 
 
-def test_evaluate_response_rejects_reservation_id() -> None:
-    response = EvaluateResponse(
-        1,
-        AdmissionDecision.ACCEPTED,
-        (
-            ServiceResult(
-                "svc",
-                AdmissionDecision.ACCEPTED,
-                0,
-                reservation_id=41,
-            ),
-        ),
-    )
-    with pytest.raises(ProtocolError, match="reservation_id"):
-        encode_evaluate_response(response, 1)
 
 
-def test_evaluate_response_accepts_without_reservation_id() -> None:
-    response = EvaluateResponse(
-        1,
-        AdmissionDecision.ACCEPTED,
-        (ServiceResult("svc", AdmissionDecision.ACCEPTED, 0),),
-    )
-    frame = encode_evaluate_response(response, 1)
-    assert struct.unpack_from("!H", frame, 8)[0] == 0x8003
 
 
 def test_error_response_is_bounded() -> None:

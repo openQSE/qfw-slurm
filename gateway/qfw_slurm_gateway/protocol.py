@@ -1,15 +1,16 @@
-"""QSGP version 1 wire encoding shared with the native Slurm components."""
+"""QSGP version 2 wire encoding shared with the native Slurm components."""
 
 from __future__ import annotations
 
 import dataclasses
 import enum
+import json
 import struct
 from typing import Iterable
 
 
 MAGIC = b"QSGP"
-VERSION_MAJOR = 1
+VERSION_MAJOR = 2
 VERSION_MINOR = 0
 HEADER_SIZE = 32
 MAX_FRAME_SIZE = 256 * 1024
@@ -31,16 +32,17 @@ class ProtocolError(ValueError):
 class MessageType(enum.IntEnum):
     RESERVE_REQUEST = 0x0001
     RELEASE_REQUEST = 0x0002
-    EVALUATE_REQUEST = 0x0003
     GET_RESERVATIONS_REQUEST = 0x0004
+    HRES_REQUEST = 0x0005
     RESERVE_RESPONSE = 0x8001
     RELEASE_RESPONSE = 0x8002
-    EVALUATE_RESPONSE = 0x8003
     GET_RESERVATIONS_RESPONSE = 0x8004
+    HRES_RESPONSE = 0x8005
     ERROR_RESPONSE = 0x8FFF
 
 
 class Field(enum.IntEnum):
+    HRES_DOCUMENT = 0x0020
     CLUSTER_NAME = 0x0001
     CANONICAL_JOB_ID = 0x0002
     HETERO_JOB_ID = 0x0003
@@ -122,6 +124,18 @@ class Header:
 
 
 @dataclasses.dataclass(frozen=True)
+class HresRequest:
+    request_id: int
+    document: dict
+    cluster_name: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class HresResponse:
+    result: str
+
+
+@dataclasses.dataclass(frozen=True)
 class Workload:
     kind: WorkloadKind
     walltime_ns: int
@@ -147,9 +161,6 @@ class ReserveRequest:
     hetero_component: int | None = None
 
 
-@dataclasses.dataclass(frozen=True)
-class EvaluateRequest(ReserveRequest):
-    """Non-binding admission request using the reserve workload envelope."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -173,9 +184,6 @@ class ReserveResponse:
     results: tuple[ServiceResult, ...]
 
 
-@dataclasses.dataclass(frozen=True)
-class EvaluateResponse(ReserveResponse):
-    """Admission estimate whose results never contain reservation IDs."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -447,12 +455,6 @@ def encode_reserve_request(request: ReserveRequest, correlation_id: int) -> byte
     )
 
 
-def encode_evaluate_request(request: EvaluateRequest, correlation_id: int) -> bytes:
-    if request.workload is None:
-        raise ProtocolError("evaluate request requires a workload envelope")
-    return _encode_admission_request(
-        request, correlation_id, MessageType.EVALUATE_REQUEST
-    )
 
 
 def _decode_service_request(payload: bytes) -> str:
@@ -554,15 +556,6 @@ def decode_reserve_request(frame: bytes) -> tuple[Header, ReserveRequest]:
     return header, request
 
 
-def decode_evaluate_request(frame: bytes) -> tuple[Header, EvaluateRequest]:
-    header, request = _decode_admission_request(
-        frame, MessageType.EVALUATE_REQUEST, EvaluateRequest
-    )
-    if not isinstance(request, EvaluateRequest):
-        raise ProtocolError("decoded evaluate request has the wrong type")
-    if request.workload is None:
-        raise ProtocolError("evaluate request requires a workload envelope")
-    return header, request
 
 
 def _validate_reserve_request(request: ReserveRequest) -> None:
@@ -687,12 +680,6 @@ def encode_reserve_response(response: ReserveResponse, correlation_id: int) -> b
     )
 
 
-def encode_evaluate_response(
-    response: EvaluateResponse, correlation_id: int
-) -> bytes:
-    return _encode_admission_response(
-        response, correlation_id, MessageType.EVALUATE_RESPONSE, False
-    )
 
 
 def _validate_admission_response(
@@ -961,15 +948,41 @@ def encode_error_response(response: ErrorResponse, correlation_id: int) -> bytes
     return _frame(MessageType.ERROR_RESPONSE, correlation_id, payload)
 
 
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate document key")
+        result[key] = value
+    return result
+
+
+def _invalid_constant(value):
+    raise ValueError(f"invalid JSON constant {value}")
+
+
 def decode_request(
     frame: bytes,
 ) -> tuple[
     Header,
-    EvaluateRequest | ReserveRequest | ReleaseRequest | GetReservationsRequest,
+    ReserveRequest | ReleaseRequest | GetReservationsRequest | HresRequest,
 ]:
     header = decode_header(frame)
-    if header.message_type == MessageType.EVALUATE_REQUEST:
-        return decode_evaluate_request(frame)
+    if header.message_type == MessageType.HRES_REQUEST:
+        fields = list(_tlvs(frame[HEADER_SIZE:]))
+        if len(fields) != 1 or fields[0][0] != Field.HRES_DOCUMENT:
+            raise ProtocolError("HRES request requires one document")
+        raw = fields[0][2]
+        if not raw or len(raw) > 32768:
+            raise ProtocolError("HRES document exceeds its bound")
+        try:
+            document = json.loads(raw, object_pairs_hook=_unique_object,
+                                  parse_constant=_invalid_constant)
+        except (ValueError, UnicodeError) as error:
+            raise ProtocolError("invalid HRES document") from error
+        if not isinstance(document, dict):
+            raise ProtocolError("HRES document must be an object")
+        return header, HresRequest(header.correlation_id, document)
     if header.message_type == MessageType.RESERVE_REQUEST:
         return decode_reserve_request(frame)
     if header.message_type == MessageType.RELEASE_REQUEST:
@@ -981,16 +994,16 @@ def decode_request(
 
 def encode_response(
     response: (
-        EvaluateResponse
-        | ReserveResponse
+        ReserveResponse
         | ReleaseResponse
         | GetReservationsResponse
         | ErrorResponse
     ),
     correlation_id: int,
 ) -> bytes:
-    if isinstance(response, EvaluateResponse):
-        return encode_evaluate_response(response, correlation_id)
+    if isinstance(response, HresResponse):
+        return _frame(MessageType.HRES_RESPONSE, correlation_id,
+                      _tlv(Field.HRES_DOCUMENT, response.result.encode()))
     if isinstance(response, ReserveResponse):
         return encode_reserve_response(response, correlation_id)
     if isinstance(response, ReleaseResponse):
@@ -1004,8 +1017,7 @@ def encode_response(
 
 def response_to_dict(
     response: (
-        EvaluateResponse
-        | ReserveResponse
+        ReserveResponse
         | ReleaseResponse
         | GetReservationsResponse
         | ErrorResponse
@@ -1029,20 +1041,14 @@ def _enum_values(value):
 def response_from_dict(
     value: dict,
 ) -> (
-    EvaluateResponse
-    | ReserveResponse
+    ReserveResponse
     | ReleaseResponse
     | GetReservationsResponse
     | ErrorResponse
 ):
     response_type = value.get("response_type")
-    if response_type in {"EvaluateResponse", "ReserveResponse"}:
-        response_class = (
-            EvaluateResponse
-            if response_type == "EvaluateResponse"
-            else ReserveResponse
-        )
-        return response_class(
+    if response_type == "ReserveResponse":
+        return ReserveResponse(
             request_id=value["request_id"],
             decision=AdmissionDecision(value["decision"]),
             results=tuple(

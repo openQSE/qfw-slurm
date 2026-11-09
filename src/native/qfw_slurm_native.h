@@ -168,10 +168,6 @@ int qfw_gateway_reserve(const struct qfw_gateway_client *client,
 	const struct qsgp_reserve_request *request,
 	struct qsgp_reserve_response *response,
 	struct qfw_gateway_call_error *error);
-int qfw_gateway_evaluate(const struct qfw_gateway_client *client,
-	const struct qsgp_reserve_request *request,
-	struct qsgp_reserve_response *response,
-	struct qfw_gateway_call_error *error);
 int qfw_gateway_release(const struct qfw_gateway_client *client,
 	const struct qsgp_release_request *request,
 	struct qsgp_release_response *response,
@@ -182,11 +178,6 @@ int qfw_gateway_get_reservations(const struct qfw_gateway_client *client,
 	struct qfw_gateway_call_error *error);
 
 int qfw_reserve_operation(const struct qfw_gateway_client *client,
-	const struct qfw_plugin_config *config,
-	const struct qfw_quantum_options *options,
-	const struct qfw_allocation_context *allocation,
-	struct qfw_reserve_operation_result *result);
-int qfw_evaluate_operation(const struct qfw_gateway_client *client,
 	const struct qfw_plugin_config *config,
 	const struct qfw_quantum_options *options,
 	const struct qfw_allocation_context *allocation,

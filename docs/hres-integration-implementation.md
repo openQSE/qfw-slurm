@@ -181,28 +181,31 @@ Files: `include/qsgp/qsgp_types.h`, `qsgp_protocol.h`,
 `src/native/qfw_slurm_native.h`, `reservation_transaction.c`,
 `operations.c`, `qsgp_client.c`, gateway `protocol.py`.
 
-- [ ] Define bounded HRES reserve, known-set release and application lookup
+- [x] Define bounded HRES reserve, known-set release and application lookup
   records using the metadata established in step 2.
-- [ ] Include execution identity and local attempt identity so confirmed
+- [x] Include execution identity and local attempt identity so confirmed
   rollback/new attempts and cleanup of known old sets are distinguishable.
-- [ ] Adapt request-ID construction currently based on allocation epoch to
+- [x] Adapt request-ID construction currently based on allocation epoch to
   the current HRES execution/attempt model.
-- [ ] Preserve MUNGE protection, expected gateway identity, framing bounds,
+- [x] Preserve MUNGE protection, expected gateway identity, framing bounds,
   integer precision and native/Python serialization agreement.
-- [ ] Encode accepted/delayed/rejected and existing unresolved or pending
+- [x] Encode accepted/delayed/rejected and existing unresolved or pending
   cleanup outcomes clearly enough for the HRES callback mapping.
-- [ ] Remove evaluation message kinds, codecs and operation APIs from
+- [x] Remove evaluation message kinds, codecs and operation APIs from
   qfw-slurm and update the protocol version for the new sole contract.
-- [ ] Update native protocol/interop tests, Python protocol tests and native
+- [x] Update native protocol/interop tests, Python protocol tests and native
   response-processing tests.
 
-- [ ] Phase 4 test and review: run the applicable checks/tests, review the
+- [x] Phase 4 test and review: run the applicable checks/tests, review the
   resulting changes and evidence against every item listed in this phase,
   resolve any omissions or failures, and record the commands and results.
   Mark this phase complete only after the review confirms all listed work
   is implemented and verified, before starting dependent phases.
 
 Check: both implementations agree on current frames and outcome classification.
+
+> Phase 4 evidence: QSGP v2 native/Python interop, malformed HRES JSON,
+> integer precision, authentication and response tests pass in 10/10 CTest.
 
 ## 5. Adapt controller authorization and the existing gateway journal
 

@@ -483,14 +483,6 @@ int qsgp_encode_reserve_request(const struct qsgp_reserve_request *request,
 		correlation_id, frame);
 }
 
-int qsgp_encode_evaluate_request(const struct qsgp_reserve_request *request,
-	uint64_t correlation_id, struct qsgp_frame *frame)
-{
-	if (request == NULL || !request->has_workload)
-		return QSGP_ERR_INVALID;
-	return encode_admission_request(request, QSGP_EVALUATE_REQUEST,
-		correlation_id, frame);
-}
 
 static int encode_admission_response(
 	const struct qsgp_reserve_response *response, uint16_t message_type,
@@ -533,13 +525,6 @@ int qsgp_encode_reserve_response(const struct qsgp_reserve_response *response,
 		correlation_id, frame);
 }
 
-int qsgp_encode_evaluate_response(
-	const struct qsgp_reserve_response *response,
-	uint64_t correlation_id, struct qsgp_frame *frame)
-{
-	return encode_admission_response(response, QSGP_EVALUATE_RESPONSE, false,
-		correlation_id, frame);
-}
 
 int qsgp_encode_release_request(const struct qsgp_release_request *request,
 	uint64_t correlation_id, struct qsgp_frame *frame)
