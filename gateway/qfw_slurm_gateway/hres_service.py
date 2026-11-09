@@ -33,9 +33,17 @@ class HresService:
 
     async def lookup(self, request, sender):
         try:
-            records = self.metadata.records()
-            record = next(item for item in records
-                          if _number(item.get("job_id"), "job ID") == request.observed_job_id)
+            # Launch can beat the background publication of RUNNING. Lookup
+            # runs after pre-run returns, so waiting for that publication
+            # cannot create the controller/callback lock cycle.
+            for attempt in range(31):
+                records = self.metadata.records()
+                record = next(item for item in records
+                              if _number(item.get("job_id"), "job ID") == request.observed_job_id)
+                state = SlurmVerifier._verified_job(record, request.observed_job_id).state
+                if state != "PENDING" or attempt == 30:
+                    break
+                await asyncio.sleep(0.05)
             uid = _number(record.get("user_id"), "UID")
             gid = _number(record.get("group_id"), "GID")
             if SlurmVerifier._verified_job(record, request.observed_job_id).state not in {
@@ -167,6 +175,14 @@ class HresService:
         request = ReserveRequest(request_id, self.cluster, doc["job_id"],
                                  job.uid, job.gid, workload, services,
                                  execution_id=doc["sluid"])
+        # A failed discovery/readiness check precedes every reserve call, so
+        # this is a confirmed no-reservation delay, not an unknown admission.
+        try:
+            bindings = [await asyncio.to_thread(self.adapter.resolve, service)
+                        for service in services]
+        except Exception as error:
+            LOG.warning("HRES readiness deferred job=%s: %s", doc["job_id"], error)
+            return HresResponse("10\nQPM readiness is unavailable")
         fingerprint = hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest()
         prior = self.journal.begin_operation(sender, "hres", request_id, fingerprint, scope)
         if prior is not None:
@@ -175,8 +191,7 @@ class HresService:
                   "args": doc["args"],
                   "request_id": str(request_id), "reservations": []}
         try:
-            for service in services:
-                binding = await asyncio.to_thread(self.adapter.resolve, service)
+            for service, binding in zip(services, bindings):
                 decision = await asyncio.to_thread(self.adapter.reserve, binding, request, job)
                 if decision.decision != AdmissionDecision.ACCEPTED:
                     result["decision"] = decision.decision.name.lower()

@@ -139,3 +139,30 @@ def test_lookup_verifies_owner_membership_and_current_execution(tmp_path):
         leader["sluid"] = "requeued"
         assert isinstance(await service.lookup(request, 1000), ErrorResponse)
     asyncio.run(run())
+
+
+def test_launch_lookup_waits_for_running_snapshot(tmp_path):
+    async def run():
+        service, adapter, doc = setup(tmp_path)
+        await service.handle(HresRequest(101, doc), 99)
+        record = service.metadata.records()[0]
+        calls = []
+        def records():
+            calls.append(True)
+            return [dict(record, job_state="RUNNING" if len(calls) > 1 else "PENDING")]
+        service.metadata.records = records
+        reply = await service.lookup(GetReservationsRequest(201, "cluster", 7, 1000, 1000), 99)
+        assert isinstance(reply, GetReservationsResponse) and len(calls) == 2
+    asyncio.run(run())
+
+
+def test_unavailable_qpm_before_reserve_is_a_confirmed_delay(tmp_path):
+    async def run():
+        service, adapter, doc = setup(tmp_path)
+        def unavailable(service):
+            raise ConnectionError("not ready")
+        adapter.resolve = unavailable
+        assert (await service.handle(HresRequest(101, doc), 99)).result.startswith("10\n")
+        assert adapter.calls == []
+        assert service.journal.hres_operations("cluster:7:run-a") == []
+    asyncio.run(run())
