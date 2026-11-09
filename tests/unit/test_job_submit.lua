@@ -53,8 +53,11 @@ local output, err = module.directive({
 	partition = "quantum",
 })
 check(err == nil, err)
-check(output == "#QFW v=1 qpu=nwqsim-site workload=quantum " ..
-	"circuits=2 qubits=5 depth=120 shots=1024", output)
+check(output == "qpu_nwqsim:1[qpus=nwqsim,workload=quantum," ..
+	"circuits=2,qubits=5,depth=120,shots=1024]", output)
+check(module.validate_hres(output, "quantum"), "direct HRES validation")
+check(not module.validate_hres("qpu_nwqsim:1", "quantum"), "missing metadata")
+check(not module.validate_hres(output .. ";" .. output, "quantum"), "duplicate HRES")
 
 output, err = module.directive({spank_job_env = nil})
 check(output == "" and err == nil, "ordinary jobs must be unchanged")
@@ -88,3 +91,17 @@ output, err = module.directive({
 })
 check(output == nil and string.find(err, "unknown QPU"),
 	"unknown resources must fail")
+
+for _, overrides in ipairs({{max_qubits="4294967296"},
+	{max_shots="18446744073709551616"}}) do
+	output, err = module.directive({spank_job_env=environment(overrides), partition="quantum"})
+	check(output == nil, "overflow must fail")
+end
+output = module.directive({spank_job_env=environment(), partition="quantum,denied"})
+check(output == nil, "all selected partitions must allow the QPU")
+local job = {account="test", spank_job_env=environment()}
+check(slurm_job_submit(job, {quantum={flag_default=1}}, 0) == slurm.SUCCESS,
+	"default partition policy must be resolved")
+check(job.partition == "quantum", "resolved partition")
+check(slurm_job_modify({partition="denied"}, job, {}, 0) == slurm.ERROR,
+	"partition change must enforce resource policy")

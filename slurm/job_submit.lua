@@ -56,8 +56,9 @@ end
 local function map_qpus(value, partition)
 	local mapped = {}
 	local seen = {}
-	local partition_policy = policy.partitions and
-		policy.partitions[partition] or nil
+	if not partition or partition == "" then
+		return nil, "quantum jobs require a resolved partition"
+	end
 	for name in string.gmatch(value, "[^,]+") do
 		if not string.match(name, "^[A-Za-z0-9_.-]+$") then
 			return nil, "invalid QPU resource name"
@@ -66,21 +67,23 @@ local function map_qpus(value, partition)
 		if service_id == nil then
 			return nil, "unknown QPU resource: " .. name
 		end
-		if partition_policy and partition_policy.allowed and
-			not partition_policy.allowed[name] then
-			return nil, "QPU resource is not allowed in partition " ..
-				partition
+		for selected in string.gmatch(partition or "", "[^,]+") do
+			local rule = policy.partitions and policy.partitions[selected]
+			if not rule or not rule.allowed or not rule.allowed[name] then
+				return nil, "QPU resource is not allowed in partition " .. selected
+			end
 		end
 		if seen[service_id] then
 			return nil, "duplicate QPM service: " .. service_id
 		end
 		seen[service_id] = true
-		table.insert(mapped, service_id)
+		table.insert(mapped, name)
 	end
 	if #mapped == 0 then
 		return nil, "at least one QPU resource is required"
 	end
-	return table.concat(mapped, ",")
+	table.sort(mapped)
+	return mapped
 end
 
 local function directive(job_desc)
@@ -98,8 +101,11 @@ local function directive(job_desc)
 		end
 	end
 	for _, name in ipairs(numeric) do
-		if values[name] ~= nil and
-			not string.match(values[name], "^[1-9][0-9]*$") then
+		local bound = name == "max_qubits" and "4294967295" or
+			"18446744073709551615"
+		if values[name] ~= nil and (not string.match(values[name], "^[1-9][0-9]*$") or
+			#values[name] > #bound or
+			(#values[name] == #bound and values[name] > bound)) then
 			return nil, "invalid numeric option --" ..
 				string.gsub(name, "_", "-")
 		end
@@ -113,21 +119,67 @@ local function directive(job_desc)
 	if services == nil then
 		return nil, err
 	end
-	values.qpu = services
-	local fields = {"#QFW", "v=1"}
+	values.qpu = table.concat(services, "+")
+	local fields = {}
 	for _, name in ipairs(canonical_order) do
 		if values[name] ~= nil then
-			table.insert(fields, option_names[name] .. "=" .. values[name])
+			local key = name == "qpu" and "qpus" or option_names[name]
+			table.insert(fields, key .. "=" .. values[name])
 		end
 	end
-	local output = table.concat(fields, " ")
+	local args = table.concat(fields, ",")
+	local licenses = {}
+	for _, name in ipairs(services) do
+		table.insert(licenses, "qpu_" .. string.gsub(name, "[^A-Za-z0-9_]", "_") ..
+			":1[" .. args .. "]")
+	end
+	local output = table.concat(licenses, ";")
 	if #output > 2048 then
-		return nil, "QFW allocation directive exceeds 2048 bytes"
+		return nil, "QFW HRES request exceeds 2048 bytes"
 	end
 	return output
 end
 
+local function validate_hres(licenses, partition)
+	if not licenses or not string.find(licenses, "qpu_", 1, true) then
+		return true
+	end
+	local quantum, first = {}, nil
+	for item in string.gmatch(licenses, "[^;]+") do
+		if string.find(item, "qpu_", 1, true) then
+			local args = string.match(item, "^qpu_[A-Za-z0-9_]+:1%[(.*)%]$")
+			if not args then return false end
+			if first and args ~= first then return false end
+			first = args
+			table.insert(quantum, item)
+		end
+	end
+	if not first then return false end
+	local reverse = {}
+	for name, key in pairs(option_names) do reverse[key] = name end
+	reverse.qpus = "qpu"
+	local env, seen = {}, {}
+	for field in string.gmatch(first, "[^,]+") do
+		local key, value = string.match(field, "^([^=]+)=([^=]+)$")
+		if not key or not reverse[key] or seen[key] then return false end
+		seen[key] = true
+		if key == "qpus" then value = string.gsub(value, "%+", ",") end
+		table.insert(env, option_prefix .. reverse[key] .. "=" .. value)
+	end
+	local expected = directive({spank_job_env=env, partition=partition})
+	table.sort(quantum)
+	return expected ~= nil and table.concat(quantum, ";") == expected
+end
+
 function slurm_job_submit(job_desc, part_list, submit_uid)
+	if not job_desc.partition or job_desc.partition == "" then
+		for name, partition in pairs(part_list or {}) do
+			if partition.flag_default == 1 then
+				job_desc.partition = name
+				break
+			end
+		end
+	end
 	if job_desc.account == nil or job_desc.account == "" then
 		slurm.user_msg("qfw-slurm: an account is required; use --account/-A")
 		return slurm.ERROR
@@ -138,15 +190,35 @@ function slurm_job_submit(job_desc, part_list, submit_uid)
 		return slurm.ERROR
 	end
 	if output ~= "" then
-		job_desc.burst_buffer = output
+		if job_desc.licenses and string.find(job_desc.licenses, "qpu_", 1, true) then
+			return slurm.ERROR
+		end
+		job_desc.licenses = (job_desc.licenses and job_desc.licenses ~= "" and
+			job_desc.licenses .. ";" or "") .. output
+	end
+	if not validate_hres(job_desc.licenses, job_desc.partition) then
+		slurm.user_msg("qfw-slurm: invalid quantum HRES request")
+		return slurm.ERROR
 	end
 	return slurm.SUCCESS
 end
 
 function slurm_job_modify(job_desc, job_ptr, part_list, modify_uid)
+	if job_desc.partition and not validate_hres(job_ptr.licenses, job_desc.partition) then
+		slurm.user_msg("qfw-slurm: quantum resources are not allowed in partition")
+		return slurm.ERROR
+	end
+	if job_desc.licenses and (string.find(job_desc.licenses, "qpu_", 1, true) or
+		(job_ptr.licenses and string.find(job_ptr.licenses, "qpu_", 1, true))) then
+		-- Quantum metadata is submitted as one canonical request. Resubmit to
+		-- change it so callback snapshots cannot mix old bounds with new QPUs.
+		slurm.user_msg("qfw-slurm: resubmit the job to change quantum resources")
+		return slurm.ERROR
+	end
 	return slurm.SUCCESS
 end
 
 if os.getenv("QFW_SLURM_LUA_TEST") == "1" then
-	return {directive = directive, collect_options = collect_options}
+	return {directive = directive, collect_options = collect_options,
+		validate_hres = validate_hres}
 end

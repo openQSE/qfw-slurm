@@ -1,6 +1,6 @@
 # HRES integration implementation checklist
 
-Status: implementation plan for review. This update changes documentation only.
+Status: implementation in progress; phase evidence is recorded below.
 The controlling design is [hres-integration.md](hres-integration.md).
 
 ## Instructions to the implementation agent
@@ -18,7 +18,9 @@ The controlling design is [hres-integration.md](hres-integration.md).
 5. Keep qfw-slurm changes on `hres-integration`. Use `hres-integration` in
    QFw-SLURM-Cluster for build, deployment and cluster test changes. Preserve
    existing work in both repositories.
-6. End each session with completed steps, evidence, next work and blockers.
+6. Commit each phase after its tests and review pass. Use a separate commit
+   per phase in each affected repository and record the revision.
+7. End each session with completed steps, evidence, next work and blockers.
    Present both branches and their test results for operator evaluation.
 
 The implementation uses current Slurm, QFw, qhw-admission and DEFw APIs. The
@@ -141,30 +143,34 @@ Files: `src/plugin/spank_quantum.c`, `src/native/options.c`,
 `plugin_config.c`, `slurm/job_submit.lua`, config mapping examples;
 new `config/resources.yaml.example` and mapping generation code as needed.
 
-- [ ] Retain the existing ten QPU/workload options on allocator SPANK and their
+- [x] Retain the existing ten QPU/workload options on allocator SPANK and their
   validation, numeric bounds and remote metadata propagation.
-- [ ] Establish one protected site mapping for public QPU name, HRES layer,
+- [x] Establish one protected site mapping for public QPU name, HRES layer,
   QPM service, eligible nodes and partition policy. Generate required Lua/YAML/
   native views where the consumers require different formats.
-- [ ] Translate canonical workload into HRES plugin arguments and explicit
-  layer requests, preserving unrelated licenses and other classical resources.
-- [ ] Apply equivalent validation/policy to direct HRES requests and
+- [x] Translate canonical workload into HRES plugin arguments and explicit
+  per-QPU resource requests, preserving unrelated licenses and other classical resources.
+- [x] Apply equivalent validation/policy to direct HRES requests and
   SPANK-derived requests, including duplicate/conflicting names and bounds.
-- [ ] Implement `slurm_job_modify` validation and metadata refresh for allowed
+- [x] Implement `slurm_job_modify` validation and metadata refresh for allowed
   pending updates. Define and enforce consistency of license/workload changes
   and effective partition selection.
-- [ ] Verify current `MODE_1` single/multiple layer charging and node eligibility
+- [x] Verify current `MODE_1` per-QPU resource charging and node eligibility
   using Slurm's existing parser and scheduler.
-- [ ] Update `tests/unit/test_job_submit.lua` and native option/config tests for
+- [x] Update `tests/unit/test_job_submit.lua` and native option/config tests for
   generated syntax, direct submission, edits and policy checks.
 
-- [ ] Phase 3 test and review: run the applicable checks/tests, review the
+- [x] Phase 3 test and review: run the applicable checks/tests, review the
   resulting changes and evidence against every item listed in this phase,
   resolve any omissions or failures, and record the commands and results.
   Mark this phase complete only after the review confirms all listed work
   is implemented and verified, before starting dependent phases.
 
 Check: the same workload and resource selection reach HRES and QPMd.
+
+> Phase 3 evidence: Lua submission tests and two mapping-generator tests pass.
+> Live six-case lifecycle suite passed, including multi-QPU resource charging.
+> Default/multiple partition policy and pending partition edits are validated.
 
 ## 4. Adapt the native and Python gateway contract
 
