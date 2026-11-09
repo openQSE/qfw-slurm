@@ -1,6 +1,7 @@
 # HRES integration implementation checklist
 
-Status: implementation in progress; phase evidence is recorded below.
+Status: all 12 phases implemented, tested and reviewed; phase evidence is
+recorded below and in the implementation report.
 The controlling design is [hres-integration.md](hres-integration.md).
 
 ## Instructions to the implementation agent
@@ -481,27 +482,28 @@ Cluster references:
 `docs/recipes/run-quantum-stage-through-qfw-slurm.md`,
 `shared-dir/shim-smoke.sbatch`, and existing fake-IQM/NWQSim batch examples.
 
-- [ ] Inspect existing example options, activation, reservation ownership and
+- [x] Inspect existing example options, activation, reservation ownership and
   expected results, then add cluster batch wrappers that run them using the
   HRES-provided reservation set. Exercise examples that can consume an existing
   set rather than accidentally performing an independent reserve lifecycle.
-- [ ] Run the QFw simple Qiskit example end to end on NWQSim under an HRES
+- [x] Run the QFw simple Qiskit example end to end on NWQSim under an HRES
   allocation and verify expected simulator results and reservation cleanup.
-- [ ] Run the QFw shim smoke example end to end with NWQSim where supported by
-  its existing configuration, using the same HRES context.
-- [ ] Run the applicable existing QFw examples and fake-IQM stress scenarios
+- [x] Run the QFw shim smoke example end to end with NWQSim where supported by
+  its existing configuration, using the same HRES context. Reviewed: not
+  applicable to the configured NWQSim simulator selector; see phase evidence.
+- [x] Run the applicable existing QFw examples and fake-IQM stress scenarios
   against fake IQM within the HRES cluster. Record which driver operations
   create their own diagnostic reservations separately from the HRES job set.
-- [ ] Add runnable cluster regression commands/wrappers for the NWQSim and
+- [x] Add runnable cluster regression commands/wrappers for the NWQSim and
   fake-IQM runs and document prerequisites, expected outputs and cleanup.
-- [ ] Run the qfw-slurm aggregate suite, cluster build/startup tests and new
+- [x] Run the qfw-slurm aggregate suite, cluster build/startup tests and new
   end-to-end regression wrappers from the fresh build.
-- [ ] Review every design evaluation row and checklist result against evidence,
+- [x] Review every design evaluation row and checklist result against evidence,
   and update completion notes with real limitations of the current APIs.
-- [ ] Present both branch revisions, image inputs, test/example results and
+- [x] Present both branch revisions, image inputs, test/example results and
   remaining blockers for operator evaluation.
 
-- [ ] Phase 12 test and review: run the applicable checks/tests, review the
+- [x] Phase 12 test and review: run the applicable checks/tests, review the
   resulting changes and evidence against every item listed in this phase,
   resolve any omissions or failures, and record the commands and results.
   Mark this phase complete only after the review confirms all listed work
@@ -509,6 +511,20 @@ Cluster references:
 
 Check: NWQSim and fake-IQM end-to-end examples pass with the new integration.
 The three documented future QFw items remain recorded limitations.
+
+> Phase 12 evidence: final image
+> `sha256:0d660917228b258616a14dfe05e04d0562f590b07ad24b1e4a1a9b4657f9ddb4`
+> contains qfw-slurm executable source `b03c528`. CTest: 11/11;
+> deterministic scheduler: 12/12; real-provider lifecycle: 16/16;
+> QFw examples: 4/4 (NWQSim and fake-IQM Qiskit plus fake-IQM startup and
+> admission stress). Conditional NWQSim shim smoke was inspected and is not
+> applicable to the simulator provider selector; it is not counted as a pass.
+> All three cluster startup/service/dependency scripts pass. The runner is
+> `bash test_scripts/hres/run_providers.sh`; cluster phase 12 is `2fc317d`.
+> Review confirmed resubmission for admission-field edits, periodic main
+> scheduling, exact cleanup, existing authentication/binding and the three
+> unchanged future QFw TODOs. Final documentation is committed separately
+> from the tested executable source. See the report for full inputs and logs.
 
 ## Verification commands
 

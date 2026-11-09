@@ -1,146 +1,151 @@
 # HRES integration implementation report
 
-Status: implementation in progress. Unchecked phases in the implementation
-checklist remain outstanding; this report is not a completion claim.
+Status: all 12 phases implemented, tested and reviewed. Phase commits are
+recorded in both delivery repositories; the branches remain available for
+operator evaluation.
 
-## Baseline
+## Delivered behavior
 
-Both repositories are on `hres-integration`. qfw-slurm starts at `e940e0a6`.
-QFw is `04dcc73`; the inspected Slurm checkout is `9879f060`. Existing untracked
-operator files in the cluster checkout are preserved.
+HRES is the primary quantum integration. The burst-buffer implementation,
+configuration, installation targets and obsolete evaluate protocol are removed.
+The nine SPANK metadata options remain available; direct HRES submission is
+also supported. Per-QPU MODE_1 resources share a complete workload and one
+journaled, execution-scoped admission attempt.
 
-The cluster currently selects Slurm `slurm-25-05-0-1`; its Dockerfile asserts
-the burst-buffer plugin. Its build/deployment still needs conversion to the
-existing HRES-capable Slurm interface. No running Docker containers were present
-at the start. Existing cluster images are available for build/test tooling.
+Admission runs synchronously after tentative classical selection. Classical
+waiting creates no QPM reservation. Confirmed quantum delay rolls back known
+accepts, returns HRES remote failure and permits automatic scheduling retry.
+Permanent rejection holds the job; uncertainty remains visible for operator
+inspection. Revoke and epilog release the exact known reservation set.
+Application steps receive accepted IDs through `QFW_RESERVATIONS`, including
+both heterogeneous components and requeued executions with a new SLUID.
 
-## Phase 1 review
+MUNGE authenticates the submitting/application user and controller requests.
+The gateway matches authoritative background job snapshots and protected site
+mappings, propagates the job owner, and retains current QPM credential selection
+and API-key binding. Fake-IQM execution verifies redacted credential-binding
+metadata while the reservation is active; provider secrets stay out of HRES
+payloads and application output. These checks do not claim new authenticated
+owner enforcement inside QPMd; that existing gap remains a future TODO.
 
-Branch names and worktrees were inspected. Current source, installation targets,
-driver, protocol, job-submit hook, gateway verifier and journal were inspected.
-The existing metadata verifier performs synchronous controller queries, so it
-cannot be used unchanged by HRES pre-run.
+## Repositories and immutable build inputs
 
-## Phase 2 review
+Both delivery branches are named `hres-integration`. Only qfw-slurm and
+QFw-SLURM-Cluster implementation/deployment files changed. Slurm, QFw,
+qhw-admission and DEFw source were not modified. Existing unrelated operator
+files were preserved.
 
-Added a background metadata snapshot reader with nonblocking callback reads,
-UID/SLUID matching, age checks and complete snapshot replacement. Its RPC runs
-outside the cache lock. Slurm JOB_INFO nests SLUID under `step_id`; refresh
-normalizes that field. Lifecycle handling consumes this reader rather than
-issuing a callback RPC. Missing/mismatched metadata returns temporary failure.
-
-| Field | Current authoritative source |
+| Input | Revision or image |
 | --- | --- |
-| Job ID, UID, execution SLUID | HRES callback matched against cached JOB_INFO |
-| Group, account, QOS, priority, effective time limit | JOB_INFO background snapshot |
-| Username | NSS lookup of the snapshot UID |
-| Heterogeneous membership | JOB_INFO het_job_id and component owner fields |
-| Workload and named QPUs | Callback arguments compared with JOB_INFO licenses |
-| Site resource/service identities | Protected native plugin configuration |
+| qfw-slurm executable source | `b03c5286ac4844a8279e34964d00e4f47cd53230` |
+| QFw-SLURM-Cluster phase 12 | `2fc317d989c5aab96ffe84f4a25fc39be4f768fd` |
+| Slurm | `9879f0600a48dcdee2a56ee326f631ca6f72fba6` |
+| QFw | `04dcc73ed894e66b47bf1acf33ab21fd2a4d5e4d` |
+| qhw-admission | `ab80d45d003beace53d09a673feaeb8f9633cb38` |
+| DEFw | `87b8090cd30b4dfda2a7f7b149bf30b716f30774` |
+| qhw-scheduler | `51d6161ffaf197ad1a05a317bde6f228b1bfdcad` |
+| Final evaluation image | `qfw-slurm-hres:final` |
+| Final image ID | `sha256:0d660917228b258616a14dfe05e04d0562f590b07ad24b1e4a1a9b4657f9ddb4` |
+| Dependency image | `sha256:c5bddd3b02a99b7e942c1a1e360f1e28c8432b86c8147cb1de646b6e44075759` |
 
-Live Slurm job 1 deferred on its first scheduling pass until its snapshot was
-published. Its next pass reserved, ran `printenv QFW_RESERVATIONS`, printed
-`[["nwqsim","1"]]`, and released at epilog. The admission backend in this
-initial scheduler check was the explicitly labeled deterministic fixture.
-Real NWQSim and fake-IQM execution remain separate phase 12 requirements.
+Slurm reports `26.11.0-0rc1`; `hres_lua.so` is installed. The local-source
+`Dockerfile.hres-integration` rebuilt Slurm, qfw-slurm and current QFw with its
+pinned submodules. Simulator binaries and Python dependencies came from the
+listed dependency image. The production network-fetch Dockerfile was updated;
+the image actually built and tested was the local-source evaluation image.
+Subsequent checklist/report commits change documentation only in qfw-slurm.
 
-## Verification
+## Final verification
 
-Commands and results are recorded below as they complete.
+The isolated `qfw-hres-eval` Compose project uses a controller and two compute
+nodes. All final container acceptance suites use the image identified above.
 
-- Baseline: `cmake -S . -B build-hres -DQFW_SLURM_BUILD_TESTS=ON`,
-  `cmake --build build-hres -j4`, and CTest: eight passed, one MUNGE system
-  test skipped because the host daemon was absent. Lua was unavailable on the
-  host; its tests are run in the container rather than counted as host passes.
-- Background metadata reader: three focused tests passed, including a blocked
-  controller refresh concurrent with a callback read.
-- Existing cluster image provides Lua 5.4, MUNGE and QFw dependencies. A separate
-  temporary toolbox container is compiling the existing Slurm source out of
-  tree; the Slurm repository remains unmodified.
-- Current container aggregate CTest: 10/10 passed, including Lua, native
-  gateway-client exchange, Python/native interop, MUNGE driver/gateway system
-  tests and install-tree smoke. Existing Slurm compiled and installed as
-  `26.11.0-0rc1` with `hres_lua.so`.
+| Check | Result | Coverage |
+| --- | --- | --- |
+| Container CTest | 11 passed, 9.38 seconds | Lua, Python, native framing/interop, MUNGE, helper faults, install tree |
+| Deterministic live scheduler | 12 passed, 47.87 seconds | Accept, waits, hold, rollback, direct/repeated steps, heterogeneous placement, lookup-denial cleanup |
+| Actual-provider lifecycle | 16 passed, 350.95 seconds | NWQSim and credential-backed fake IQM |
+| Unmodified QFw example programs | 4 passed, 85.27 seconds | Qiskit on both backends; fake-IQM startup/admission stress |
+| Cluster startup configuration | Passed | `test_startup_slurm_files.sh` |
+| Cluster service lifecycle | Passed | `test_qfw_site_services.sh` |
+| Cluster dependency installation fixture | Passed | `test_qfw_build_dependencies.sh`; pinned/fallback/unpinned, Pulser, missing files, paths with spaces |
+| Host gateway/inspection aggregate | 101 passed, 1 skipped | Host lacks native interop setup; container native interop passes |
+| Script syntax and patch whitespace | Passed | `bash -n`, Python compilation, `git diff --check` |
 
-## Resource model correction
+The obsolete dependency-install test fixture was updated to the current
+libquantum monorepo/wheel layout before reporting its successful result.
 
-Source inspection found `hres_job_resolve()` rebuilds MODE_1 charges by
-choosing one sufficient layer. Separate `qpu_<name>` HRES resources are used
-for exact named QPUs, each with a single eligible-node layer. Every resource's
-callback participates in one full-set gateway reservation, receiving the same
-known attempt payload. This preserves the user-facing selection and multi-QPU
-accounting without modifying Slurm.
+Real-provider coverage includes accepted IDs and exact release, occupied
+classical nodes with no admission attempt, exhausted quantum credits with
+`CPUAlloc=0` and HRES `Used=0`, automatic retry, permanent rejection, invalid
+classical requirements, requeue with distinct execution/reservation IDs,
+multi-QPM rollback, direct submission, repeated steps, both heterogeneous
+placements and pending-job edit policy. A tentative node name in a pending job
+does not establish an allocation; tests inspect actual CPU and HRES accounting.
 
-## Phase 7 review
+The Qiskit NWQSim example checks 1024 Bell-state shots and its statevector;
+fake IQM checks deterministic `00:1024`. Both use HRES-owned reservation IDs
+and verify provider/journal release after epilog. The unchanged fake-IQM stress
+program creates its own diagnostic reservations and requires none active at
+scenario cleanup, so its startup/admission sets run as classical jobs inside
+the HRES cluster. The separate Qiskit case verifies fake-IQM HRES execution.
 
-The stock controller rejects licenses on non-leader heterogeneous components
-(`proc_req.c`, REQUEST_SUBMIT_BATCH_HET_JOB). The submission hook translates
-SPANK metadata on component zero only. Application placement remains available
-on either group. Live job 14 started group zero on hres-node, then group one on
-hres-node2; both printed `[["nwqsim","17"]]`. A ten-case scheduler suite passed,
-including group waits and release after a group-one application failure. The
-latter tests task-failure cleanup, not an artificially forced select_nodes
-failure between component commits.
+The existing shim smoke requires provider `shim` and a hardware QPM. The
+configured NWQSim service is a simulator and cannot satisfy that selector.
+This conditional checklist item was reviewed as not applicable and is not
+counted as a passing shim execution. No QFw changes were added for it.
 
-## Phase 10 review
+## Findings and operational requirements
 
-QFw-SLURM-Cluster now builds the HRES branch, selects Slurm `9879f060` and QFw
-`04dcc73`, generates resource YAML/Lua from the native mapping, and installs
-matching scripts/helper paths. The production gateway deadline is 2.5 seconds
-inside the native 3-second deadline. The native mapping contains no secrets
-and is root-owned/readable by the gateway service.
+- Stock MODE_1 selects a sufficient layer. Each named QPU therefore has its
+  own resource with a single layer; all requested resources share one complete
+  admission set. Stock Slurm allows licenses only on heterogeneous component
+  zero; applications on either component retrieve the common accepted set.
+- Configure periodic main scheduling. Evaluation uses `sched_interval=2`
+  together with two-second backfill; supplied production configuration uses
+  five seconds. Backfill alone may skip an unchanged queue and delay retry
+  after external capacity becomes free.
+- Quantum workload, walltime, account and QOS edits require resubmission.
+  This keeps admission inputs stable across background snapshot publication;
+  unrelated comment edits remain supported and are tested.
+- Context lookup briefly waits for the RUNNING snapshot to become visible.
+  Failed SPANK initialization uses `ESPANK_JOB_FAILURE`, releasing the job's
+  reservation without draining a node. Lookup-denial coverage verifies this.
+- Gateway requests have a 2.5-second budget inside the native helper's
+  three-second absolute deadline. The helper also bounds stalled local MUNGE
+  authentication, DNS and socket work with a process watchdog. Fault tests
+  verify a 250 ms budget, including inherited ignored/blocked SIGALRM.
+- An earlier logging-enabled real-provider run measured 43 HRES responses
+  with median 81.84 ms and maximum 2388.87 ms, including cold service binding.
+  This is observed evaluation latency, not a production guarantee; production
+  deadlines require site measurement because Slurm holds its job lock.
+- Evaluation credentials are synthetic and belong to root in the isolated
+  cluster. Unit tests separately cover user/controller authorization. No
+  external provider credentials or physical quantum hardware were exercised.
 
-The isolated evaluation build uses current local sources. Image
-`sha256:ced3c8439a0fe5a57d53d7ba79b24b8649a3eb5d67070d5cf912a874d5f36643`
-contains qfw-slurm `ed6a285` and QFw `04dcc73`. Admission is `ab80d45`; DEFw
-is `87b8090`. The dependency image is
-`sha256:c5bddd3b02a99b7e942c1a1e360f1e28c8432b86c8147cb1de646b6e44075759`.
-NWQSim binaries and Python dependencies are reused from that immutable image;
-Slurm and QFw/admission/scheduler/DEFw are rebuilt. Installed module imports and
-`hres_lua.so` were checked. Slurm reports `26.11.0-0rc1`.
+The three preexisting QFw shortcomings remain unchanged and are described in
+[hres-integration-todo.md](hres-integration-todo.md): reserve deduplication and
+definitive lost-response recovery, authenticated caller-to-owner enforcement,
+and autonomous expiration cleanup. Unknown reservation outcomes remain held
+for inspection; known IDs can be cleaned up with exact SLUID/attempt tools.
 
-All 11 CTest targets and all 11 live scheduler contract tests passed in the
-fresh image. Cluster `test_startup_slurm_files.sh`,
-`test_qfw_build_dependencies.sh` and `test_qfw_site_services.sh` pass. The
-production network-fetch Dockerfile was updated; the image actually built and
-run is the local-source evaluation Dockerfile, which tests the unpushed branch.
+## Reproduction and phase history
 
-## Phase 11 review
+Follow the cluster recipe
+[`test-hres-integration.md`](../../QFw-SLURM-Cluster/docs/recipes/test-hres-integration.md)
+for local build contexts, protected configuration, Compose startup, CTest,
+deterministic scheduler tests and `bash test_scripts/hres/run_providers.sh`.
+The latter runs the actual-provider matrix followed by the example suite.
+Final raw logs for this session are `/tmp/hres-final-image-build-clean.log`,
+`/tmp/hres-final-ctest.log`, `/tmp/hres-final-lifecycle.log`, and
+`/tmp/hres-final-providers-and-examples.log`. These are session evidence;
+committed tests and the recipe provide reproducible validation.
 
-Current QFw starts NWQSim with PRTE and fake IQM with `credential-mode: required`.
-The fake service uses a synthetic, root-owned file credential for the verified
-job owner. No QFw, admission or DEFw repository changes are needed. Fifteen
-actual-provider lifecycle cases pass (ten matrix cases plus five requeue,
-multi-QPM and application-context cases). The deterministic suite separately
-passes its lookup-denial fault test: `ESPANK_JOB_FAILURE` fails the job and
-releases its QPM reservation without draining the compute node.
-
-| Scenario | NWQSim job | Fake-IQM job | Observation |
-| --- | --- | --- | --- |
-| Accepted context | 18 | 19 | Accepted IDs delivered; provider and journal show released |
-| Classical wait | 21 | 23 | No HRES attempt while the node was occupied; automatic start after release |
-| Quantum wait | 24 | 25 | Credit exhaustion gives confirmed rollback, CPUAlloc=0 and HRES Used=0; automatic retry succeeds |
-| Permanent rejection | 26 | 27 | Credit request exceeds policy limit; held with no allocation |
-| Requeue | 37 | 38 | New SLUID and reservation ID; both execution sets released |
-| Multi-QPM rollback | 39 | 39 | Fake IQM accepts first, NWQSim delays; fake reservation released before retry |
-| Direct HRES/repeated steps | — | 40 | Identical accepted set across steps |
-| Heterogeneous placement | 41 | — | Both components receive the common accepted context |
-
-Unknown-node classical submissions are rejected before admission. The test
-uses an invalid node name because Slurm can accept an impossible node count
-as a pending job under its configured partition-limit policy. Requeue tests
-wait for actual application startup and bypass Slurm's two-minute requeue
-backoff with an explicit test-only StartTime update.
-
-A logging-enabled sample of 43 HRES responses measured 0.35–2388.87 ms, median
-81.84 ms. The largest response included cold service binding; the controller
-log recorded that lock delay. These are observed test timings, not a guarantee
-for a production workload. The gateway deadline is 2.5 seconds inside the
-helper's 3-second deadline. A separate stalled-transport test verifies a
-250 ms helper deadline.
-
-Final metadata review made quantum walltime/account/QOS edits require
-resubmission, alongside workload edits. Current HRES callbacks cannot identify
-a change to those fields between snapshot refresh and admission. The
-modification hook enforces their immutability and permits unrelated comments;
-Lua tests and a live held-job modification check pass.
+Each phase's test/review item and completion evidence are tracked in
+[hres-integration-implementation.md](hres-integration-implementation.md).
+The principal qfw-slurm phase commits are `2d2f212` (1), `a6f6963` (2),
+`165ec71` (3), `cb8d1d0` (4), `56baa51` (5), `112ebe7` (6), `d8411dd` (7),
+`9b86ed5` (8), `ed6a285` (9), `fe9fd28` (10), and `cb94345` (11).
+Cluster phase commits are `227acfd` (7), `8027fff` (8), `9e7f5ca` (10),
+`213559c` (11), and `2fc317d` (12). Focused follow-up commits record issues found in integrated tests. The final qfw-slurm documentation
+commit records phase 12 acceptance without changing the tested executable.
