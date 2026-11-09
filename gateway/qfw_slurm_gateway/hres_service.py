@@ -106,7 +106,7 @@ class HresService:
                         raise ValueError("job is not eligible for HRES admission")
                     return await self._reserve(request.request_id, scope, doc, record, sender_uid)
                 if doc.get("operation") == "release":
-                    return await self._release(scope, doc, sender_uid)
+                    return await self._release(scope, doc)
                 raise ValueError("unknown HRES operation")
         except MetadataUnavailable as error:
             return HresResponse(f"10\n{error}")
@@ -257,7 +257,7 @@ class HresService:
                 complete = False
         return complete
 
-    async def _release(self, scope, doc, sender):
+    async def _release(self, scope, doc):
         target = str(doc.get("payload", ""))
         for row in self.journal.hres_operations(scope):
             if row["request_id"] != target:
@@ -267,6 +267,6 @@ class HresService:
                 raise SlurmVerificationError("release owner differs")
             complete = await self._release_records(result.get("reservations", []))
             result["state"] = "released" if complete else "release-pending"
-            self.journal.complete_operation(sender, "hres", int(target), result, scope)
+            self.journal.complete_operation(row["sender_uid"], "hres", int(target), result, scope)
             return HresResponse("0\nreleased" if complete else "20\nrelease pending")
         raise ValueError("HRES release payload is not in the journal")

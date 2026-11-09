@@ -53,12 +53,14 @@ def setup(tmp_path, second=AdmissionDecision.ACCEPTED):
 def test_accept_all_hres_callbacks_share_one_set_and_release_is_idempotent(tmp_path):
     async def run():
         service, adapter, doc = setup(tmp_path)
+        service.controllers = frozenset({99, 100})
         first = await service.handle(HresRequest(101, doc), 99)
         second = await service.handle(HresRequest(102, doc), 99)
         assert first.result == second.result == "0\n101"
         assert adapter.calls == [("reserve", "a"), ("reserve", "b")]
         release = dict(doc, operation="release", payload="101")
-        assert (await service.handle(HresRequest(103, release), 99)).result == "0\nreleased"
+        assert (await service.handle(HresRequest(103, release), 100)).result == "0\nreleased"
+        assert service.journal.allocation_status("cluster", 7)["hres_attempts"][0]["state"] == "released"
         assert (await service.handle(HresRequest(104, release), 99)).result == "0\nreleased"
         assert adapter.calls.count(("release", "a")) == 1
         assert adapter.calls.count(("release", "b")) == 1
