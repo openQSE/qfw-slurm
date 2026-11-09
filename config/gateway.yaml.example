@@ -5,11 +5,11 @@ listen:
   max-credential-bytes: 65536
   max-frame-bytes: 262144
   connect-timeout-seconds: 5
-  request-timeout-seconds: 120
+  request-timeout-seconds: 3
 
 authentication:
   mechanism: munge
-  # Burst-buffer lifecycle requests come from SlurmUser. Root is retained for
+  # HRES lifecycle requests come from SlurmUser. Root is retained for
   # explicit administrator diagnostics.
   accepted-uids: [root, slurm]
   expected-plugin-name: spank_quantum
@@ -17,6 +17,7 @@ authentication:
 slurm:
   cluster-name: qfw-cluster
   command: scontrol
+  resource-config: /etc/openqse/qfw-slurm/plugin.conf
 
 qfw:
   # The systemd unit sources activation before starting defwp. These values

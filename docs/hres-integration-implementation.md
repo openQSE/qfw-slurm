@@ -256,23 +256,23 @@ Depends on: 3 through 5.
 New files: `slurm/hres_qfw.lua` and a native lifecycle helper under
 `src/driver/`. Reuse `qfw_slurm_client` and `qfw_slurm_operations`.
 
-- [ ] Implement required context, validation, controller and node/task callbacks
+- [x] Implement required context, validation, controller and node/task callbacks
   from the existing HRES interface, with successful no-ops where appropriate.
-- [ ] Implement synchronous pre-run as one bounded helper call carrying
+- [x] Implement synchronous pre-run as one bounded helper call carrying
   validated identity, selected layers and workload.
-- [ ] Return success/public payload for complete acceptance,
+- [x] Return success/public payload for complete acceptance,
   `ESLURM_HRES_REMOTE_FAIL` for confirmed temporary delay, and an existing
   HRES failure for permanent rejection or unresolved state.
-- [ ] Implement revoke/controller epilog release of the known accepted set from
+- [x] Implement revoke/controller epilog release of the known accepted set from
   the payload. Record known cleanup outcomes with execution/attempt identity.
-- [ ] Implement helper input/output validation and process/socket deadlines.
+- [x] Implement helper input/output validation and process/socket deadlines.
   Choose controller-safe timeout defaults using measured callback duration.
-- [ ] Adapt readiness maintenance to current QPM health APIs and HRES layer
+- [x] Adapt readiness maintenance to current QPM health APIs and HRES layer
   enable/disable behavior where used by site configuration.
-- [ ] Add Lua/helper tests for required callback signatures, outcome mapping,
+- [x] Add Lua/helper tests for required callback signatures, outcome mapping,
   exact accepted payload, bounded call behavior and known-set cleanup.
 
-- [ ] Phase 6 test and review: run the applicable checks/tests, review the
+- [x] Phase 6 test and review: run the applicable checks/tests, review the
   resulting changes and evidence against every item listed in this phase,
   resolve any omissions or failures, and record the commands and results.
   Mark this phase complete only after the review confirms all listed work
@@ -280,6 +280,11 @@ New files: `slurm/hres_qfw.lua` and a native lifecycle helper under
 
 Check: accepted starts, confirmed delays retry through Slurm, and rejected jobs
 hold with qfw-slurm diagnostics under the unchanged HRES API.
+
+> Phase 6 evidence: 11/11 container CTest targets pass. Stalled-transport test
+> observes delivery and a 250 ms response deadline. Lua tests cover all outcome
+> mappings and exact cleanup payloads. Site readiness maintenance is a no-op;
+> each admission resolves current QPM readiness using the existing adapter.
 
 ## 7. Integrate heterogeneous jobs with current Slurm behavior
 

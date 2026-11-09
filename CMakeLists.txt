@@ -70,6 +70,13 @@ set_target_properties(qfw_slurm_operations PROPERTIES
 	POSITION_INDEPENDENT_CODE ON)
 
 if(QFW_SLURM_BUILD_DRIVER)
+	add_executable(qfw-slurm-hres src/driver/qfw_slurm_hres.c)
+	target_include_directories(qfw-slurm-hres PRIVATE src/protocol)
+	target_link_libraries(qfw-slurm-hres PRIVATE qfw_slurm_client)
+	target_compile_options(qfw-slurm-hres PRIVATE
+		-Wall -Wextra -Werror -Wpedantic)
+	install(TARGETS qfw-slurm-hres
+		RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/qfw-slurm)
 	add_executable(qfw-slurm-driver src/driver/qfw_slurm_driver.c)
 	target_link_libraries(qfw-slurm-driver PRIVATE qfw_slurm_operations)
 	target_compile_options(qfw-slurm-driver PRIVATE
@@ -97,17 +104,12 @@ endif()
 install(FILES
 	config/plugin.conf.example
 	config/resources.lua.example
-	config/burst_buffer.conf.example
-	config/burst-buffer.lua.conf.example
 	config/gateway.yaml.example
 	config/plugstack.conf.example
 	config/qfw-slurm-gateway.env.example
 	DESTINATION ${CMAKE_INSTALL_DATADIR}/qfw-slurm/config)
-install(FILES slurm/job_submit.lua slurm/burst_buffer.lua
+install(FILES slurm/job_submit.lua slurm/hres_qfw.lua
 	DESTINATION ${CMAKE_INSTALL_DATADIR}/qfw-slurm/slurm)
-install(PROGRAMS slurm/qfw_slurm_bb.py
-	RENAME qfw-slurm-bb
-	DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/qfw-slurm)
 install(FILES systemd/qfw-slurm-gateway.service
 	DESTINATION ${QFW_SLURM_SYSTEMD_DIR})
 install(FILES LICENSE
@@ -126,13 +128,10 @@ if(QFW_SLURM_BUILD_TESTS)
 				${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_job_submit.lua
 				${CMAKE_CURRENT_SOURCE_DIR}/slurm/job_submit.lua
 				${CMAKE_CURRENT_SOURCE_DIR}/config/resources.lua.example)
-		add_test(NAME burst_buffer_lua
-			COMMAND ${CMAKE_COMMAND} -E env
-				QFW_SLURM_LUA_TEST=1
-				${QFW_SLURM_LUA}
-				${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_burst_buffer.lua
-				${CMAKE_CURRENT_SOURCE_DIR}/slurm/burst_buffer.lua
-				${CMAKE_CURRENT_BINARY_DIR}/burst-buffer-lua-test)
+		add_test(NAME hres_lua
+			COMMAND ${QFW_SLURM_LUA}
+				${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_hres.lua
+				${CMAKE_CURRENT_SOURCE_DIR}/slurm/hres_qfw.lua)
 	endif()
 	add_executable(test_qsgp_protocol tests/protocol/test_qsgp_protocol.c)
 	target_link_libraries(test_qsgp_protocol PRIVATE qsgp)
@@ -179,12 +178,6 @@ if(QFW_SLURM_BUILD_TESTS)
 					QSGP_INTEROP=$<TARGET_FILE:qsgp_interop>
 					${Python3_EXECUTABLE} -m pytest -q
 					${CMAKE_CURRENT_SOURCE_DIR}/tests/gateway)
-			add_test(NAME qfw_slurm_bb_helper
-				COMMAND ${CMAKE_COMMAND} -E env
-					QFW_TEST_BB_HELPER=${CMAKE_CURRENT_SOURCE_DIR}/slurm/qfw_slurm_bb.py
-					QFW_TEST_FAKE_DRIVER=${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/fake_driver.py
-					${Python3_EXECUTABLE} -m pytest -q
-					${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_bb_helper.py)
 			add_test(NAME qfw_slurm_inspection
 				COMMAND ${CMAKE_COMMAND} -E env
 					PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/gateway
@@ -196,6 +189,12 @@ if(QFW_SLURM_BUILD_TESTS)
 		endif()
 		if(QFW_SLURM_BUILD_DRIVER AND
 		   QFW_SLURM_SYSTEM_TEST_DEPS EQUAL 0)
+			add_test(NAME hres_helper_deadline
+				COMMAND ${Python3_EXECUTABLE}
+					${CMAKE_CURRENT_SOURCE_DIR}/tests/system/test_hres_deadline.py
+					$<TARGET_FILE:qfw-slurm-hres>)
+			set_tests_properties(hres_helper_deadline PROPERTIES
+				SKIP_RETURN_CODE 77 TIMEOUT 5)
 			add_test(NAME driver_gateway_system
 				COMMAND ${CMAKE_COMMAND} -E env
 					PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/gateway:${CMAKE_CURRENT_SOURCE_DIR}

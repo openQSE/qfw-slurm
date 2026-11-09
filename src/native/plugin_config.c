@@ -107,8 +107,8 @@ void qfw_plugin_config_init(struct qfw_plugin_config *config)
 	if (config == NULL)
 		return;
 	memset(config, 0, sizeof(*config));
-	config->connect_timeout_ms = 5000;
-	config->request_timeout_ms = 120000;
+	config->connect_timeout_ms = 1000;
+	config->request_timeout_ms = 3000;
 	config->max_credential_bytes = QSGP_MAX_CREDENTIAL_SIZE;
 	config->expected_munge_uid = (uid_t)-1;
 }
