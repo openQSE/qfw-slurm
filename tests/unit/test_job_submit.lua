@@ -103,5 +103,9 @@ local job = {account="test", spank_job_env=environment()}
 check(slurm_job_submit(job, {quantum={flag_default=1}}, 0) == slurm.SUCCESS,
 	"default partition policy must be resolved")
 check(job.partition == "quantum", "resolved partition")
+local member = {account="test", spank_job_env=environment(), het_job_offset=1}
+check(slurm_job_submit(member, {quantum={flag_default=1}}, 0) == slurm.SUCCESS,
+	"inherited component metadata must be accepted")
+check(member.licenses == nil, "only group zero carries HRES licenses")
 check(slurm_job_modify({partition="denied"}, job, {}, 0) == slurm.ERROR,
 	"partition change must enforce resource policy")

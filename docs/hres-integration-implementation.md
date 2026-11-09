@@ -294,19 +294,19 @@ Read current Slurm backfill `_foreach_het_job_start_now`,
 `_het_job_start_now`, `_het_job_kill_now`, `_het_job_ready`,
 `select_nodes`, and current gateway group-correlation tests.
 
-- [ ] Trace and record sequential component start/cleanup using the installed
+- [x] Trace and record sequential component start/cleanup using the installed
   Slurm revision and real callback observations.
-- [ ] Attach the full quantum request to the designated component and map
+- [x] Attach the full quantum request to the designated component and map
   accepted context to all authorized application components through the
   existing submission metadata and gateway lookup.
-- [ ] Implement current-interface group membership and execution correlation
+- [x] Implement current-interface group membership and execution correlation
   in qfw-slurm, including application placement in group zero and another group.
-- [ ] Exercise later-component failure and verify earlier known reservations
+- [x] Exercise later-component failure and verify earlier known reservations
   and classical allocations are released through existing group cleanup.
-- [ ] Verify classical-delay and quantum-delay behavior for the whole job and
+- [x] Verify classical-delay and quantum-delay behavior for the whole job and
   record any mismatch with required semantics for operator review.
 
-- [ ] Phase 7 test and review: run the applicable checks/tests, review the
+- [x] Phase 7 test and review: run the applicable checks/tests, review the
   resulting changes and evidence against every item listed in this phase,
   resolve any omissions or failures, and record the commands and results.
   Mark this phase complete only after the review confirms all listed work
@@ -315,6 +315,12 @@ Read current Slurm backfill `_foreach_het_job_start_now`,
 Check: real group behavior meets advertised scheduling/cleanup semantics. A
 failure is a concrete integration blocker for review, rather than a task to
 extend Slurm.
+
+> Phase 7 evidence: 10 live scheduler tests pass, including context on both
+> components, whole-group classical and quantum waits, and failed group-one
+> application cleanup. Stock Slurm permits HRES licenses only on component zero;
+> inherited SPANK metadata is translated there once. Job 14 started component
+> zero on hres-node, then component one on hres-node2; both received the same ID.
 
 ## 8. Preserve application context and inspection tools
 

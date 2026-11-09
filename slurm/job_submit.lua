@@ -184,7 +184,13 @@ function slurm_job_submit(job_desc, part_list, submit_uid)
 		slurm.user_msg("qfw-slurm: an account is required; use --account/-A")
 		return slurm.ERROR
 	end
-	local output, err = directive(job_desc)
+	-- sbatch propagates SPANK metadata to every heterogeneous component.
+	-- Stock Slurm accepts licenses only on component zero.
+	local output, err = "", nil
+	if not job_desc.het_job_offset or job_desc.het_job_offset == 0 or
+		job_desc.het_job_offset >= 4294967294 then
+		output, err = directive(job_desc)
+	end
 	if output == nil then
 		slurm.user_msg("qfw-slurm: " .. err)
 		return slurm.ERROR

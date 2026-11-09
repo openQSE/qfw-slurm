@@ -70,3 +70,14 @@ for exact named QPUs, each with a single eligible-node layer. Every resource's
 callback participates in one full-set gateway reservation, receiving the same
 known attempt payload. This preserves the user-facing selection and multi-QPU
 accounting without modifying Slurm.
+
+## Phase 7 review
+
+The stock controller rejects licenses on non-leader heterogeneous components
+(`proc_req.c`, REQUEST_SUBMIT_BATCH_HET_JOB). The submission hook translates
+SPANK metadata on component zero only. Application placement remains available
+on either group. Live job 14 started group zero on hres-node, then group one on
+hres-node2; both printed `[["nwqsim","17"]]`. A ten-case scheduler suite passed,
+including group waits and release after a group-one application failure. The
+latter tests task-failure cleanup, not an artificially forced select_nodes
+failure between component commits.
