@@ -16,6 +16,9 @@
 
 SPANK_PLUGIN(spank_quantum, 1)
 
+/* A reservation lookup failure belongs to this job, not to the node. */
+int slurm_spank_init_failure_mode = ESPANK_JOB_FAILURE;
+
 static struct qfw_quantum_options quantum_options;
 static char config_path[QFW_CONFIG_PATH_MAX] =
 	"/etc/openqse/qfw-slurm/plugin.conf";
