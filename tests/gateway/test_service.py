@@ -7,8 +7,6 @@ from qfw_slurm_gateway.defw_client import QFwAdapterError, QPMBinding
 from qfw_slurm_gateway.journal import Journal
 from qfw_slurm_gateway.protocol import (
     AdmissionDecision,
-    EvaluateRequest,
-    EvaluateResponse,
     GatewayError,
     GetReservationsRequest,
     GetReservationsResponse,
@@ -102,25 +100,6 @@ class FakeAdapter:
             qpm_generation=binding.generation,
         )
 
-    def evaluate(self, binding, request, job):
-        self.evaluates.append(binding.service_id)
-        configured = self.decisions.get(
-            binding.service_id, AdmissionDecision.ACCEPTED
-        )
-        if isinstance(configured, list):
-            decision = configured.pop(0)
-        else:
-            decision = configured
-        return ServiceResult(
-            binding.service_id,
-            decision,
-            0 if decision == AdmissionDecision.ACCEPTED else 9,
-            retry_after_ns=1_000_000
-            if decision == AdmissionDecision.DELAYED
-            else None,
-            qpm_runtime_id=binding.runtime_id,
-            qpm_generation=binding.generation,
-        )
     def release(self, binding, reservation_id, reason):
         self.releases.append((binding.service_id, reservation_id, reason))
         return {"status": "accepted"}
@@ -161,22 +140,6 @@ class RollbackFailingAdapter(FailOnceAdapter):
         raise RuntimeError("configured release failure")
 
 
-class FailOnceEvaluateAdapter(FakeAdapter):
-    """Fail the first evaluation of one service inside the gateway."""
-
-    def __init__(self, failing_service):
-        super().__init__()
-        self.failing_service = failing_service
-        self.failed = False
-
-    def evaluate(self, binding, request, job):
-        if binding.service_id == self.failing_service and not self.failed:
-            self.failed = True
-            self.evaluates.append(binding.service_id)
-            raise QFwAdapterError(
-                f"QPM {binding.service_id!r} evaluate failed: DEFw peer lost"
-            )
-        return super().evaluate(binding, request, job)
 
 
 class CapacityOneAdapter(FakeAdapter):
@@ -184,15 +147,6 @@ class CapacityOneAdapter(FakeAdapter):
         super().__init__()
         self.held_by = None
 
-    def evaluate(self, binding, request, job):
-        self.evaluates.append((job.canonical_job_id, binding.service_id))
-        return ServiceResult(
-            binding.service_id,
-            AdmissionDecision.ACCEPTED,
-            0,
-            qpm_runtime_id=binding.runtime_id,
-            qpm_generation=binding.generation,
-        )
 
     def reserve(self, binding, request, job):
         self.reserves.append((job.canonical_job_id, binding.service_id))
@@ -233,194 +187,43 @@ def request(request_id=1):
     )
 
 
-def evaluate_request(request_id=1):
-    return EvaluateRequest(**request(request_id).__dict__)
 
 
 def lookup_request(request_id=9, job_id=100):
     return GetReservationsRequest(request_id, "cluster", job_id, 1001, 1001)
 
 
-def single_service_request(job_id, request_id, evaluate=False):
+def single_service_request(job_id, request_id):
     value = dataclasses.replace(
         request(request_id),
         canonical_job_id=job_id,
         service_ids=("svc-a",),
     )
-    return EvaluateRequest(**value.__dict__) if evaluate else value
+    return value
 
 
-def test_competing_jobs_reenter_evaluation_after_final_delay(tmp_path) -> None:
-    asyncio.run(_competing_jobs_reenter_evaluation_after_final_delay(tmp_path))
 
 
-async def _competing_jobs_reenter_evaluation_after_final_delay(tmp_path) -> None:
-    journal = Journal(tmp_path / "state.db")
-    adapter = CapacityOneAdapter()
-    service = GatewayService(journal, FakeVerifier(), adapter)
-
-    first_evaluation = await service.handle(
-        single_service_request(100, 1001, evaluate=True), 1001
-    )
-    second_evaluation = await service.handle(
-        single_service_request(101, 1002, evaluate=True), 1001
-    )
-    first_reserve = await service.handle(
-        single_service_request(100, 1003), 1001
-    )
-    second_delayed = await service.handle(
-        single_service_request(101, 1004), 1001
-    )
-
-    assert first_evaluation.decision == AdmissionDecision.ACCEPTED
-    assert second_evaluation.decision == AdmissionDecision.ACCEPTED
-    assert first_reserve.decision == AdmissionDecision.ACCEPTED
-    assert second_delayed.decision == AdmissionDecision.DELAYED
-    assert journal.allocation_status("cluster", 101)["state"] == "delayed"
-
-    released = await service.handle(
-        ReleaseRequest(1005, "cluster", 100, 0), 1001
-    )
-    reevaluated = await service.handle(
-        single_service_request(101, 1006, evaluate=True), 1001
-    )
-    second_reserve = await service.handle(
-        single_service_request(101, 1007), 1001
-    )
-
-    assert isinstance(released, ReleaseResponse)
-    assert reevaluated.decision == AdmissionDecision.ACCEPTED
-    assert second_reserve.decision == AdmissionDecision.ACCEPTED
-    assert adapter.held_by == 101
-    journal.close()
 
 
-def test_evaluate_is_nonbinding_and_terminal_results_replay(tmp_path) -> None:
-    asyncio.run(_evaluate_is_nonbinding_and_terminal_results_replay(tmp_path))
 
 
-async def _evaluate_is_nonbinding_and_terminal_results_replay(tmp_path) -> None:
-    journal = Journal(tmp_path / "state.db")
-    adapter = FakeAdapter()
-    service = GatewayService(journal, FakeVerifier(), adapter)
-
-    first = await service.handle(evaluate_request(), 1001)
-    replay = await service.handle(evaluate_request(), 1001)
-
-    assert isinstance(first, EvaluateResponse)
-    assert first.decision == AdmissionDecision.ACCEPTED
-    assert replay == first
-    assert adapter.evaluates == ["svc-a", "svc-b"]
-    assert adapter.reserves == []
-    assert all(item.reservation_id is None for item in first.results)
-    assert journal.allocation_status("cluster", 100)["state"] == "not-found"
-    journal.close()
 
 
-def test_delayed_evaluation_calls_qpm_on_each_poll(tmp_path) -> None:
-    asyncio.run(_delayed_evaluation_calls_qpm_on_each_poll(tmp_path))
 
 
-async def _delayed_evaluation_calls_qpm_on_each_poll(tmp_path) -> None:
-    journal = Journal(tmp_path / "state.db")
-    adapter = FakeAdapter(
-        {
-            "svc-a": [
-                AdmissionDecision.DELAYED,
-                AdmissionDecision.ACCEPTED,
-            ]
-        }
-    )
-    service = GatewayService(journal, FakeVerifier(), adapter)
-
-    delayed = await service.handle(evaluate_request(), 1001)
-    accepted = await service.handle(evaluate_request(), 1001)
-
-    assert isinstance(delayed, EvaluateResponse)
-    assert delayed.decision == AdmissionDecision.DELAYED
-    assert isinstance(accepted, EvaluateResponse)
-    assert accepted.decision == AdmissionDecision.ACCEPTED
-    assert adapter.evaluates.count("svc-a") == 2
-    assert adapter.evaluates.count("svc-b") == 2
-    journal.close()
 
 
-def test_failed_evaluation_is_repeated_under_the_same_request_id(
-    tmp_path,
-) -> None:
-    asyncio.run(
-        _failed_evaluation_is_repeated_under_the_same_request_id(tmp_path)
-    )
 
 
-async def _failed_evaluation_is_repeated_under_the_same_request_id(
-    tmp_path,
-) -> None:
-    journal = Journal(tmp_path / "state.db")
-    adapter = FailOnceEvaluateAdapter("svc-b")
-    service = GatewayService(journal, FakeVerifier(), adapter)
-
-    failed = await service.handle(evaluate_request(10), 1001)
-    accepted = await service.handle(evaluate_request(10), 1001)
-    replay = await service.handle(evaluate_request(10), 1001)
-
-    assert failed.error_code == GatewayError.QPM
-    assert "DEFw peer lost" in failed.diagnostic
-    assert isinstance(accepted, EvaluateResponse)
-    assert accepted.decision == AdmissionDecision.ACCEPTED
-    assert replay == accepted
-    assert adapter.evaluates == ["svc-a", "svc-b", "svc-a", "svc-b"]
-    assert adapter.reserves == []
-    assert adapter.releases == []
-    assert journal.allocation_status("cluster", 100)["state"] == "not-found"
-    journal.close()
 
 
-def test_failed_evaluation_is_repeated_under_a_new_request_id(
-    tmp_path,
-) -> None:
-    asyncio.run(
-        _failed_evaluation_is_repeated_under_a_new_request_id(tmp_path)
-    )
 
 
-async def _failed_evaluation_is_repeated_under_a_new_request_id(
-    tmp_path,
-) -> None:
-    journal = Journal(tmp_path / "state.db")
-    adapter = FailOnceEvaluateAdapter("svc-a")
-    service = GatewayService(journal, FakeVerifier(), adapter)
-
-    failed = await service.handle(evaluate_request(10), 1001)
-    accepted = await service.handle(evaluate_request(11), 1001)
-    late = await service.handle(evaluate_request(10), 1001)
-
-    assert failed.error_code == GatewayError.QPM
-    assert isinstance(accepted, EvaluateResponse)
-    assert accepted.decision == AdmissionDecision.ACCEPTED
-    assert late == dataclasses.replace(accepted, request_id=10)
-    assert adapter.evaluates == ["svc-a", "svc-a", "svc-b", "svc-a", "svc-b"]
-    journal.close()
 
 
-def test_evaluation_resolve_failure_is_repeated(tmp_path) -> None:
-    asyncio.run(_evaluation_resolve_failure_is_repeated(tmp_path))
 
 
-async def _evaluation_resolve_failure_is_repeated(tmp_path) -> None:
-    journal = Journal(tmp_path / "state.db")
-    adapter = FailingAdapter()
-    service = GatewayService(journal, FakeVerifier(), adapter)
-
-    failed = await service.handle(evaluate_request(10), 1001)
-    repeated = await service.handle(evaluate_request(10), 1001)
-
-    assert failed.error_code == GatewayError.INTERNAL
-    assert "directory unavailable" in failed.diagnostic
-    assert repeated == failed
-    assert "requires recovery" not in repeated.diagnostic
-    assert adapter.evaluates == ["svc-a", "svc-a"]
-    journal.close()
 
 
 def test_atomic_reserve_replay_and_release(tmp_path) -> None:

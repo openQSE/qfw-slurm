@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import configparser
 import asyncio
 import json
 import logging
@@ -18,6 +19,8 @@ from .protocol import ReleaseRequest, response_to_dict
 from .server import GatewayServer
 from .service import GatewayService
 from .slurm_verifier import SlurmVerifier
+from .hres_metadata import HresMetadata
+from .hres_service import HresService
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -39,6 +42,8 @@ def _parser() -> argparse.ArgumentParser:
     retry.add_argument("job_id", type=int)
     retry.add_argument("--reason", type=int, default=0)
     retry.add_argument("--request-id", type=int)
+    retry.add_argument("--sluid", help="exact HRES execution identity")
+    retry.add_argument("--attempt-id", type=int, help="exact known HRES attempt")
     check = subcommands.add_parser(
         "check", help="check journal, directory, and configured QPMs"
     )
@@ -72,9 +77,14 @@ async def _serve(config) -> None:
         config.connect_timeout_seconds,
         config.accepted_uids,
     )
-    server = GatewayServer(
-        config, GatewayService(journal, verifier, adapter)
-    )
+    metadata = HresMetadata(config.slurm_command)
+    mapping = configparser.ConfigParser()
+    if not mapping.read(config.resource_config):
+        raise ValueError("HRES resource mapping is missing")
+    hres = HresService(journal, metadata, adapter, config.cluster_name,
+                       config.accepted_uids, mapping)
+    metadata.start()
+    server = GatewayServer(config, GatewayService(journal, verifier, adapter, hres))
     loop = asyncio.get_running_loop()
     stopped = asyncio.Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
@@ -86,6 +96,7 @@ async def _serve(config) -> None:
     finally:
         _notify_service_manager("STOPPING=1\nSTATUS=QSGP listener is stopping")
         await server.close()
+        metadata.close()
         adapter.close()
         journal.close()
 
@@ -110,6 +121,15 @@ async def _retry(config, args) -> dict:
     if request_id == 0:
         request_id = 1
     try:
+        if args.sluid or args.attempt_id:
+            if not args.sluid or not args.attempt_id:
+                raise ValueError("HRES cleanup requires both --sluid and --attempt-id")
+            hres = HresService(journal, None, adapter, config.cluster_name,
+                               config.accepted_uids, None)
+            scope = hres.scope(config.cluster_name, args.job_id, args.sluid)
+            return await hres.retry_release(scope, args.attempt_id)
+        if journal.hres_status(config.cluster_name, args.job_id):
+            raise ValueError("select HRES cleanup with --sluid and --attempt-id")
         response = await service.retry_release(
             ReleaseRequest(
                 request_id,

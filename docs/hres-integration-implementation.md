@@ -215,27 +215,27 @@ Files: gateway `authentication.py`, `config.py`, `server.py`,
 `slurm_verifier.py`, `service.py`, `journal.py`, `defw_client.py`,
 `__main__.py`, config examples and `tests/gateway`.
 
-- [ ] Authorize HRES lifecycle operations for the configured controller MUNGE
+- [x] Authorize HRES lifecycle operations for the configured controller MUNGE
   identity and use the validated callback/snapshot metadata from step 2.
-- [ ] Preserve application lookup verification and authenticated ownership
+- [x] Preserve application lookup verification and authenticated ownership
   checks at the gateway boundary.
-- [ ] Key known accepted context and cleanup records by execution and local
+- [x] Key known accepted context and cleanup records by execution and local
   attempt so requeues and old cleanup callbacks target the correct known set.
-- [ ] Update journal schema/version validation and current diagnostic/release
+- [x] Update journal schema/version validation and current diagnostic/release
   tools for those keys.
-- [ ] Preserve journaled result replay and known-ID release through current
+- [x] Preserve journaled result replay and known-ID release through current
   QPM APIs, including runtime/generation checks and terminal-state handling.
-- [ ] Adapt complete-service-set reserve and rollback to HRES. Return confirmed
+- [x] Adapt complete-service-set reserve and rollback to HRES. Return confirmed
   delayed only after known earlier accepts have been released.
-- [ ] Propagate existing QPM release `pending` and unresolved outcomes into the
+- [x] Propagate existing QPM release `pending` and unresolved outcomes into the
   current journal/log and operator tools.
-- [ ] Forward job-owner identity, workload, account/QOS/priority, walltime and
+- [x] Forward job-owner identity, workload, account/QOS/priority, walltime and
   current credential binding context through `_admission_payload()`.
-- [ ] Update gateway tests for controller-role checks, metadata readiness,
+- [x] Update gateway tests for controller-role checks, metadata readiness,
   known-result replay, exact-set cleanup, normal delay/rollback and current
   unresolved-state reporting.
 
-- [ ] Phase 5 test and review: run the applicable checks/tests, review the
+- [x] Phase 5 test and review: run the applicable checks/tests, review the
   resulting changes and evidence against every item listed in this phase,
   resolve any omissions or failures, and record the commands and results.
   Mark this phase complete only after the review confirms all listed work
@@ -243,6 +243,11 @@ Files: gateway `authentication.py`, `config.py`, `server.py`,
 
 Check: current QPM APIs supply normal lifecycle behavior and existing
 credential selection, with no synchronous gateway callback into Slurm.
+
+> Phase 5 evidence: 97 gateway/inspection tests pass (one host interop skip).
+> Pending cleanup is visible and retry targets an exact known attempt; tests
+> verify uncertain reserve outcomes remain unresolved after known-ID cleanup.
+> Existing journal schema already has scoped operations; no migration needed.
 
 ## 6. Implement the synchronous HRES Lua provider and helper
 

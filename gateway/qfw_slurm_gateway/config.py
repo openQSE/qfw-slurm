@@ -31,6 +31,7 @@ class GatewayConfig:
     max_credential_size: int = 512 * 1024
     max_frame_size: int = 256 * 1024
     slurm_command: str = "scontrol"
+    resource_config: str = "/etc/openqse/qfw-slurm/plugin.conf"
 
 
 def _mapping(value: Any, label: str) -> dict[str, Any]:
@@ -187,4 +188,5 @@ def load_config(
             256 * 1024,
         ),
         slurm_command=str(slurm.get("command", "scontrol")),
+        resource_config=str(slurm.get("resource-config", "/etc/openqse/qfw-slurm/plugin.conf")),
     )

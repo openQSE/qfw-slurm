@@ -11,7 +11,6 @@ from qfw_slurm_gateway.defw_client import (
 )
 from qfw_slurm_gateway.protocol import (
     AdmissionDecision,
-    EvaluateRequest,
     ReserveRequest,
     Workload,
     WorkloadKind,
@@ -49,9 +48,6 @@ class Admission:
         self.request = request
         return self.result
 
-    def evaluate(self, request):
-        self.request = request
-        return self.result
 
     def release(self, reservation_id, reason):
         self.releases.append((reservation_id, reason))
@@ -152,121 +148,18 @@ def test_reserve_maps_trusted_slurm_metadata() -> None:
     }
 
 
-def test_evaluate_maps_metadata_without_reserving() -> None:
-    admission = Admission({"status": "accepted"})
-    binding = QPMBinding("nwqsim", "runtime", 1, admission)
-    request = EvaluateRequest(
-        7,
-        "cluster",
-        42,
-        1001,
-        1002,
-        Workload(WorkloadKind.QUANTUM, 10, 1, 2, 3, 4),
-        ("nwqsim",),
-    )
-    job = VerifiedJob(
-        "cluster", 42, 1001, 1002, "user-a", "project", "normal", 17,
-        "PENDING",
-    )
-
-    result = QFwAdapter("/site.yaml").evaluate(binding, request, job)
-
-    assert result.decision == AdmissionDecision.ACCEPTED
-    assert result.reservation_id is None
-    assert admission.request["scope_id"] == "project:normal"
 
 
-def test_evaluate_accepts_zero_reservation_sentinel() -> None:
-    admission = Admission({"status": "accepted", "reservation_id": 0})
-    binding = QPMBinding("nwqsim", "runtime", 1, admission)
-    request = EvaluateRequest(
-        7,
-        "cluster",
-        42,
-        1001,
-        1002,
-        Workload(WorkloadKind.QUANTUM, 10, 1, 2, 3, 4),
-        ("nwqsim",),
-    )
-    job = VerifiedJob(
-        "cluster", 42, 1001, 1002, "user-a", None, None, None, "PENDING"
-    )
-
-    result = QFwAdapter("/site.yaml").evaluate(binding, request, job)
-
-    assert result.decision == AdmissionDecision.ACCEPTED
-    assert result.reservation_id is None
 
 
-def test_evaluate_rejects_reservation_id() -> None:
-    admission = Admission({"status": "accepted", "reservation_id": 41})
-    binding = QPMBinding("nwqsim", "runtime", 1, admission)
-    request = EvaluateRequest(
-        7,
-        "cluster",
-        42,
-        1001,
-        1002,
-        Workload(WorkloadKind.QUANTUM, 10, 1, 2, 3, 4),
-        ("nwqsim",),
-    )
-    job = VerifiedJob(
-        "cluster", 42, 1001, 1002, "user-a", None, None, None, "PENDING"
-    )
-
-    with pytest.raises(QFwAdapterError, match="returned a reservation ID"):
-        QFwAdapter("/site.yaml").evaluate(binding, request, job)
 
 
-def evaluation_fixture():
-    request = EvaluateRequest(
-        7,
-        "cluster",
-        42,
-        1001,
-        1002,
-        Workload(WorkloadKind.QUANTUM, 10, 1, 2, 3, 4),
-        ("nwqsim",),
-    )
-    job = VerifiedJob(
-        "cluster", 42, 1001, 1002, "user-a", None, None, None, "PENDING"
-    )
-    return request, job
 
 
-def test_evaluate_releases_returned_reservation() -> None:
-    admission = Admission({"status": "accepted", "reservation_id": 41})
-    binding = QPMBinding("nwqsim", "runtime", 1, admission)
-    request, job = evaluation_fixture()
-
-    with pytest.raises(QFwAdapterError, match="returned a reservation ID"):
-        QFwAdapter("/site.yaml").evaluate(binding, request, job)
-    assert admission.releases == [(41, 1)]
 
 
-def test_evaluate_releases_returned_reservation_whatever_the_status() -> None:
-    admission = Admission({"status": "delayed", "reservation_id": "42"})
-    binding = QPMBinding("nwqsim", "runtime", 1, admission)
-    request, job = evaluation_fixture()
-
-    with pytest.raises(QFwAdapterError, match="returned a reservation ID"):
-        QFwAdapter("/site.yaml").evaluate(binding, request, job)
-    assert admission.releases == [(42, 1)]
 
 
-def test_evaluate_reports_failed_reservation_cleanup() -> None:
-    admission = FailingReleaseAdmission(
-        {"status": "accepted", "reservation_id": 41}
-    )
-    binding = QPMBinding("nwqsim", "runtime", 1, admission)
-    request, job = evaluation_fixture()
-
-    with pytest.raises(QFwAdapterError) as failure:
-        QFwAdapter("/site.yaml").evaluate(binding, request, job)
-    message = str(failure.value)
-    assert "QPM evaluation returned a reservation ID" in message
-    assert "evaluation cleanup failed" in message
-    assert "release failed: peer lost" in message
 
 
 def test_accepted_reservation_requires_nonzero_id() -> None:

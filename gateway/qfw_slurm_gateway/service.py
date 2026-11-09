@@ -23,8 +23,6 @@ from .journal import (
 from .protocol import (
     AdmissionDecision,
     ErrorResponse,
-    EvaluateRequest,
-    EvaluateResponse,
     GatewayError,
     GetReservationsRequest,
     GetReservationsResponse,
@@ -37,6 +35,7 @@ from .protocol import (
     ReserveResponse,
     ServiceResult,
     bounded_diagnostic,
+    HresRequest,
     response_from_dict,
     response_to_dict,
 )
@@ -81,7 +80,7 @@ def _reservation_fingerprint(request: ReserveRequest) -> str:
 
 
 def _operation_scope(
-    request: EvaluateRequest | ReserveRequest | ReleaseRequest,
+    request: ReserveRequest | ReleaseRequest,
 ) -> str:
     if isinstance(request, ReserveRequest) and request.hetero_job_id is not None:
         return f"heterogeneous:{request.hetero_job_id}:{request.hetero_component}"
@@ -120,11 +119,13 @@ class GatewayService:
     """Serialize side effects per Slurm allocation and journal every outcome."""
 
     def __init__(
-        self, journal: Journal, verifier: SlurmVerifier, adapter: QFwAdapter
+        self, journal: Journal, verifier: SlurmVerifier, adapter: QFwAdapter,
+        hres=None,
     ):
         self.journal = journal
         self.verifier = verifier
         self.adapter = adapter
+        self.hres = hres
         self._locks: WeakValueDictionary[tuple[str, int], asyncio.Lock] = (
             WeakValueDictionary()
         )
@@ -139,19 +140,24 @@ class GatewayService:
     async def handle(
         self,
         request: (
-            EvaluateRequest
-            | ReserveRequest
+            ReserveRequest
             | ReleaseRequest
             | GetReservationsRequest
         ),
         sender_uid: int,
     ) -> (
-        EvaluateResponse
-        | ReserveResponse
+        ReserveResponse
         | ReleaseResponse
         | GetReservationsResponse
         | ErrorResponse
     ):
+        if isinstance(request, HresRequest):
+            if self.hres is None:
+                return _error(GatewayError.INVALID_REQUEST, request.request_id,
+                              "HRES service is not configured")
+            return await self.hres.handle(request, sender_uid)
+        if isinstance(request, GetReservationsRequest) and self.hres is not None:
+            return await self.hres.lookup(request, sender_uid)
         job_id = (
             request.observed_job_id
             if isinstance(request, GetReservationsRequest)
@@ -159,8 +165,6 @@ class GatewayService:
         )
         key = (request.cluster_name, job_id)
         async with self._allocation_lock(key):
-            if isinstance(request, EvaluateRequest):
-                return await self._evaluate(request, sender_uid)
             if isinstance(request, ReserveRequest):
                 return await self._reserve(request, sender_uid)
             if isinstance(request, GetReservationsRequest):
@@ -214,104 +218,8 @@ class GatewayService:
                 f"unexpected reservation lookup failure: {error}",
             )
 
-    async def _evaluate(
-        self, request: EvaluateRequest, sender_uid: int
-    ) -> EvaluateResponse | ErrorResponse:
-        try:
-            job = await asyncio.to_thread(
-                self.verifier.verify_reserve, request, sender_uid
-            )
-            fingerprint = _fingerprint(request)
-            scope = _operation_scope(request)
-            prior = self.journal.begin_operation(
-                sender_uid,
-                "evaluate",
-                request.request_id,
-                fingerprint,
-                scope,
-            )
-            if prior is not None:
-                if prior.state != "complete" or prior.response is None:
-                    raise JournalError("evaluate operation requires recovery")
-                response = response_from_dict(prior.response)
-                if not isinstance(response, EvaluateResponse):
-                    raise JournalError("stored evaluate response has wrong type")
-                return response
-            try:
-                results = await self._evaluate_services(request, job)
-            except Exception as error:
-                self._journal_failed_evaluation(
-                    request, sender_uid, scope, error
-                )
-                raise
-            decisions = {item.decision for item in results}
-            if AdmissionDecision.REJECTED in decisions:
-                decision = AdmissionDecision.REJECTED
-            elif AdmissionDecision.DELAYED in decisions:
-                decision = AdmissionDecision.DELAYED
-            else:
-                decision = AdmissionDecision.ACCEPTED
-            response = EvaluateResponse(request.request_id, decision, results)
-            state = (
-                "retryable"
-                if decision == AdmissionDecision.DELAYED
-                else "complete"
-            )
-            self.journal.complete_operation(
-                sender_uid,
-                "evaluate",
-                request.request_id,
-                response_to_dict(response),
-                scope,
-                state,
-            )
-            return response
-        except Exception as error:
-            return _operation_error("evaluate", request.request_id, error)
 
-    def _journal_failed_evaluation(
-        self,
-        request: EvaluateRequest,
-        sender_uid: int,
-        scope: str,
-        error: Exception,
-    ) -> None:
-        """Journal an evaluation that failed before it reached a decision.
 
-        An evaluation holds nothing, so the operation may be repeated under
-        its request id, as a delayed evaluation may. The Slurm provider
-        reports a failed evaluation as busy and polls stage-in again under
-        the same request id, and each poll must reach the QPMs again. The
-        stored error response records why the attempt failed. It is never
-        replayed.
-        """
-
-        self.journal.complete_operation(
-            sender_uid,
-            "evaluate",
-            request.request_id,
-            response_to_dict(
-                _operation_error("evaluate", request.request_id, error)
-            ),
-            scope,
-            "retryable",
-        )
-
-    async def _evaluate_services(
-        self, request: EvaluateRequest, job: VerifiedJob
-    ) -> tuple[ServiceResult, ...]:
-        results = []
-        for service_id in sorted(request.service_ids):
-            binding = await asyncio.to_thread(self.adapter.resolve, service_id)
-            result = await asyncio.to_thread(
-                self.adapter.evaluate, binding, request, job
-            )
-            if result.reservation_id is not None:
-                raise QFwAdapterError(
-                    f"QPM {service_id!r} evaluation returned a reservation"
-                )
-            results.append(result)
-        return tuple(results)
 
     async def _reserve(
         self, request: ReserveRequest, sender_uid: int

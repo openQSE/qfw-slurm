@@ -124,6 +124,16 @@ class Journal:
     def _now(self) -> str:
         return str(time.time_ns())
 
+    def hres_operations(self, scope: str) -> list[dict]:
+        """Read HRES attempt records from the existing operation journal."""
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT sender_uid, request_id, state, response_json FROM operations
+                   WHERE operation = 'hres' AND scope = ?
+                   ORDER BY rowid DESC""", (scope,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def begin_operation(
         self,
         sender_uid: int,
@@ -186,7 +196,9 @@ class Journal:
         scope: str = "allocation",
         state: str = "complete",
     ) -> None:
-        if state not in {"complete", "retryable"}:
+        if state not in {"complete", "retryable"} and not (
+            operation == "hres" and state == "started"
+        ):
             raise JournalError("operation completion state is invalid")
         with self._lock, self._connection:
             changed = self._connection.execute(
@@ -555,6 +567,9 @@ class Journal:
             )
 
     def allocation_status(self, cluster_name: str, job_id: int) -> dict[str, Any]:
+        attempts = self.hres_status(cluster_name, job_id)
+        if attempts:
+            return {"hres_attempts": attempts}
         with self._lock:
             row = self._connection.execute(
                 """SELECT * FROM allocations
@@ -578,4 +593,21 @@ class Journal:
                    WHERE state NOT IN ('released', 'rejected')
                    ORDER BY cluster_name, canonical_job_id"""
             ).fetchall()
-        return [dict(row) for row in rows]
+        return [dict(row) for row in rows] + [
+            item for item in self.hres_status()
+            if item.get("state") not in {"released", "rolled-back"}]
+
+    def hres_status(self, cluster_name=None, job_id=None):
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT * FROM operations WHERE operation = 'hres' ORDER BY updated_ns"
+            ).fetchall()
+        results = []
+        for row in rows:
+            scope = row["scope"]
+            if cluster_name is not None and not scope.startswith(f"{cluster_name}:{job_id}:"):
+                continue
+            value = json.loads(row["response_json"] or "{}")
+            value.update(scope=scope, attempt=row["request_id"], journal_state=row["state"])
+            results.append(value)
+        return results
