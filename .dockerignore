@@ -1,0 +1,7 @@
+.git/
+.electroboy/
+/build*/
+.venv/
+.pytest_cache/
+**/__pycache__/
+**/*.egg-info/
