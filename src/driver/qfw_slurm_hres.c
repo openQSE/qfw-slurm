@@ -1,8 +1,10 @@
 #define _POSIX_C_SOURCE 200809L
 
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -22,6 +24,8 @@ int main(int argc, char **argv)
 	struct qsgp_cursor cursor;
 	struct qsgp_tlv tlv;
 	struct timespec deadline;
+	struct itimerval watchdog = {0};
+	sigset_t alarm_signal;
 	uint8_t *credential = NULL, *reply = NULL, *decoded = NULL;
 	size_t credential_size = 0, reply_size = 0, decoded_size = 0;
 	char error[QFW_PLUGIN_MAX_ERROR + 1U] = {0};
@@ -38,6 +42,15 @@ int main(int argc, char **argv)
 		return 2;
 	}
 	if (qsgp_deadline_after_ms(&deadline, config.request_timeout_ms))
+		return 1;
+	/* Bound local authentication as well as socket I/O. */
+	watchdog.it_value.tv_sec = config.request_timeout_ms / 1000U;
+	watchdog.it_value.tv_usec = (config.request_timeout_ms % 1000U) * 1000U;
+	sigemptyset(&alarm_signal);
+	sigaddset(&alarm_signal, SIGALRM);
+	if (signal(SIGALRM, SIG_DFL) == SIG_ERR ||
+		sigprocmask(SIG_UNBLOCK, &alarm_signal, NULL) ||
+		setitimer(ITIMER_REAL, &watchdog, NULL))
 		return 1;
 	correlation = (uint64_t)deadline.tv_nsec ^
 		((uint64_t)getpid() << 32) ^ (uint64_t)deadline.tv_sec;

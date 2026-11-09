@@ -190,10 +190,13 @@ if(QFW_SLURM_BUILD_TESTS)
 		endif()
 		if(QFW_SLURM_BUILD_DRIVER AND
 		   QFW_SLURM_SYSTEM_TEST_DEPS EQUAL 0)
+			add_library(hres_munge_stall MODULE tests/system/munge_stall.c)
+			target_link_libraries(hres_munge_stall PRIVATE PkgConfig::MUNGE)
 			add_test(NAME hres_helper_deadline
 				COMMAND ${Python3_EXECUTABLE}
 					${CMAKE_CURRENT_SOURCE_DIR}/tests/system/test_hres_deadline.py
-					$<TARGET_FILE:qfw-slurm-hres>)
+					$<TARGET_FILE:qfw-slurm-hres>
+					$<TARGET_FILE:hres_munge_stall>)
 			set_tests_properties(hres_helper_deadline PROPERTIES
 				SKIP_RETURN_CODE 77 TIMEOUT 5)
 			add_test(NAME driver_gateway_system

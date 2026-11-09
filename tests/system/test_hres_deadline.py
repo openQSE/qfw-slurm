@@ -36,3 +36,14 @@ with socket.socket() as listener, tempfile.TemporaryDirectory() as directory:
     assert received.is_set(), result.stderr
     assert time.monotonic() - started >= 0.2
     assert time.monotonic() - started < 1.5
+    started = time.monotonic()
+    wrapper = ("import os,signal,sys; "
+               "signal.signal(signal.SIGALRM,signal.SIG_IGN); "
+               "signal.pthread_sigmask(signal.SIG_BLOCK,{signal.SIGALRM}); "
+               "os.execv(sys.argv[1],sys.argv[1:])")
+    result = subprocess.run([sys.executable, "-c", wrapper, sys.argv[1], str(config),
+                             '{"operation":"reserve"}'],
+                            env=dict(os.environ, LD_PRELOAD=sys.argv[2]),
+                            capture_output=True, timeout=2)
+    assert result.returncode != 0
+    assert 0.2 <= time.monotonic() - started < 1.5
