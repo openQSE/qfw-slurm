@@ -165,7 +165,8 @@ class HresService:
         job = dataclasses.replace(SlurmVerifier._verified_job(record, doc["job_id"]),
                                   cluster_name=self.cluster)
         request = ReserveRequest(request_id, self.cluster, doc["job_id"],
-                                 job.uid, job.gid, workload, services)
+                                 job.uid, job.gid, workload, services,
+                                 execution_id=doc["sluid"])
         fingerprint = hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest()
         prior = self.journal.begin_operation(sender, "hres", request_id, fingerprint, scope)
         if prior is not None:

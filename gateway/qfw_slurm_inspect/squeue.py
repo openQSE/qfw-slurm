@@ -108,6 +108,10 @@ def correlate(
             ]
             if len(possible) == 1:
                 matches = possible[0]
+        leader = next((item for item in components if item.job_id == job_id), components[0])
+        if leader.execution_id:
+            matches = [item for item in matches if item.allocation_id ==
+                       f"{item.cluster_name}:{job_id}:{leader.execution_id}"]
         qpus = sorted({item.service_id for item in matches})
         slurm_state = _combined_slurm_state(components)
         rows.append({
@@ -121,6 +125,8 @@ def correlate(
             "qstate": _quantum_state(slurm_state, matches),
             "cluster_name": cluster_name,
             "components": [component.job_id for component in components],
+            "hres": leader.hres,
+            "reason": leader.reason,
             "allocations": [
                 {
                     "service_id": allocation.service_id,
@@ -156,7 +162,7 @@ def _quantum_state(
     slurm_state: str, allocations: list[QPMAllocation]
 ) -> str:
     if not allocations:
-        return "EVALUATING" if slurm_state == "PENDING" else "UNAVAILABLE"
+        return "WAITING" if slurm_state == "PENDING" else "UNAVAILABLE"
     if slurm_state == "COMPLETING":
         return "RELEASING"
     states = {allocation.state for allocation in allocations}

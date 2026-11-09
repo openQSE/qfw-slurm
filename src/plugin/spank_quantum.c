@@ -47,12 +47,36 @@ static int cluster_name(char *output, size_t output_size)
 	    configuration->cluster_name == NULL ||
 	    strlen(configuration->cluster_name) >= output_size) {
 		if (configuration != NULL)
-			slurm_free_ctl_conf(configuration);
+			slurm_free_conf(configuration);
 		return -1;
 	}
 	(void)snprintf(output, output_size, "%s", configuration->cluster_name);
-	slurm_free_ctl_conf(configuration);
+	slurm_free_conf(configuration);
 	return 0;
+}
+
+static int job_uses_quantum(uint32_t job_id)
+{
+	job_info_msg_t *information = NULL;
+	uint32_t leader = 0;
+	slurm_step_id_t identity = {.job_id = job_id};
+	int found = 0;
+
+	if (slurm_load_job(&information, identity, SHOW_ALL) != SLURM_SUCCESS)
+		return -1;
+	for (uint32_t index = 0; index < information->record_count; index++) {
+		job_info_t *job = &information->job_array[index];
+
+		if (job->licenses && strstr(job->licenses, "qpu_"))
+			found = 1;
+		if (job->het_job_id && job->het_job_id != NO_VAL &&
+		    job->het_job_id != INFINITE)
+			leader = job->het_job_id;
+	}
+	slurm_free_job_info_msg(information);
+	if (!found && leader && leader != job_id)
+		return job_uses_quantum(leader);
+	return found;
 }
 
 static int inject_reservation_context(spank_t spank)
@@ -61,24 +85,20 @@ static int inject_reservation_context(spank_t spank)
 	struct qfw_plugin_config config;
 	struct qfw_gateway_client client;
 	char cluster[QSGP_MAX_CLUSTER_NAME + 1U];
-	char option_value[QFW_PLUGIN_MAX_RESOURCE_NAME + 1U];
 	char error[QFW_PLUGIN_MAX_ERROR + 1U] = {0};
 	uint32_t job_id;
 	uid_t job_uid;
 	gid_t job_gid;
 	int status;
 
-	status = spank_getenv(spank, QFW_QPU_OPTION_ENV, option_value,
-		sizeof(option_value));
-	if (status == ESPANK_ENV_NOEXIST)
-		return SLURM_SUCCESS;
-	if (status != ESPANK_SUCCESS || option_value[0] == '\0')
-		return SLURM_ERROR;
 	if (spank_get_item(spank, S_JOB_ID, &job_id) != ESPANK_SUCCESS ||
 	    spank_get_item(spank, S_JOB_UID, &job_uid) != ESPANK_SUCCESS ||
 	    spank_get_item(spank, S_JOB_GID, &job_gid) != ESPANK_SUCCESS ||
 	    cluster_name(cluster, sizeof(cluster)) != 0)
 		return SLURM_ERROR;
+	status = job_uses_quantum(job_id);
+	if (status <= 0)
+		return status == 0 ? SLURM_SUCCESS : SLURM_ERROR;
 	if (qfw_plugin_config_load(config_path, &config, error,
 		sizeof(error)) != 0 ||
 	    qfw_gateway_client_init(&client, &config, error,
@@ -89,6 +109,10 @@ static int inject_reservation_context(spank_t spank)
 	status = qfw_get_reservations_operation(&client, cluster, job_id,
 		job_uid, job_gid, &result);
 	qfw_gateway_client_destroy(&client);
+	if (status == 0 && result.call_error.source == QFW_GATEWAY_ERROR_REMOTE &&
+	    result.call_error.remote.error_code ==
+		QSGP_GATEWAY_ERROR_ALLOCATION_NOT_FOUND)
+		return SLURM_SUCCESS;
 	if (status != 0 || result.state != QFW_OPERATION_ACCEPTED) {
 		slurm_error("%s: reservation lookup failed: %s", plugin_name,
 			result.diagnostic[0] == '\0' ? "unknown error" :

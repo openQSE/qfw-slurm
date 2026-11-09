@@ -7,7 +7,9 @@ from types import SimpleNamespace
 from qfw_slurm_gateway.hres_metadata import HresMetadata
 from qfw_slurm_gateway.hres_service import HresService
 from qfw_slurm_gateway.journal import Journal
-from qfw_slurm_gateway.protocol import AdmissionDecision, HresRequest, ServiceResult
+from qfw_slurm_gateway.protocol import (AdmissionDecision, HresRequest, ServiceResult,
+                                       GetReservationsRequest, GetReservationsResponse,
+                                       ErrorResponse)
 
 
 def setup(tmp_path, second=AdmissionDecision.ACCEPTED):
@@ -119,4 +121,21 @@ def test_uncertain_reserve_stays_unresolved_after_known_ids_release(tmp_path):
         result = await service.retry_release("cluster:7:run-a", 101)
         assert result["state"] == "uncertain"
         assert (await service.handle(HresRequest(102, doc), 99)).result.startswith("20\n")
+    asyncio.run(run())
+
+
+def test_lookup_verifies_owner_membership_and_current_execution(tmp_path):
+    async def run():
+        service, adapter, doc = setup(tmp_path)
+        assert (await service.handle(HresRequest(101, doc), 99)).result == "0\n101"
+        leader = dict(service.metadata.records()[0], het_job_id=7, job_state="RUNNING")
+        member = dict(leader, job_id=8, sluid="component", licenses="")
+        service.metadata.records = lambda: [leader, member]
+        request = GetReservationsRequest(200, "cluster", 8, 1000, 1000)
+        reply = await service.lookup(request, 1000)
+        assert isinstance(reply, GetReservationsResponse)
+        assert reply.canonical_job_id == 7 and len(reply.reservations) == 2
+        assert isinstance(await service.lookup(request, 1001), ErrorResponse)
+        leader["sluid"] = "requeued"
+        assert isinstance(await service.lookup(request, 1000), ErrorResponse)
     asyncio.run(run())

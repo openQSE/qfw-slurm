@@ -198,6 +198,7 @@ class QFwAdapter:
             "job_id": str(request.canonical_job_id),
             "allocation_id": (
                 f"{request.cluster_name}:{request.canonical_job_id}"
+                + (f":{request.execution_id}" if request.execution_id else "")
             ),
             "scope_id": scope,
             "account": job.account,

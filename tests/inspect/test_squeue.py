@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import dataclasses
 
 from qfw_slurm_inspect.models import QPMAllocation, SlurmJob
 from qfw_slurm_inspect.squeue import canonical_job_id, correlate, main
@@ -42,7 +43,7 @@ def test_pending_and_completing_quantum_states() -> None:
     pending = SlurmJob("40", "user-a", "PENDING", (), "qfw-cluster")
     completing = SlurmJob("42", "user-a", "COMPLETING", ("c1",), "qfw-cluster")
 
-    assert correlate([pending], [])[0]["qstate"] == "EVALUATING"
+    assert correlate([pending], [])[0]["qstate"] == "WAITING"
     assert correlate([pending], [allocation(job="40")])[0]["qstate"] == "ACCEPTED"
     assert correlate([completing], [allocation()])[0]["qstate"] == "RELEASING"
 
@@ -83,3 +84,14 @@ def test_main_filters_by_user_and_job(monkeypatch, capsys) -> None:
 
 def test_canonical_job_id_defaults_to_component_job() -> None:
     assert canonical_job_id(SlurmJob("9", "user", "RUNNING")) == "9"
+
+
+def test_current_execution_excludes_retained_prior_reservations():
+    job = SlurmJob("42", "user-a", "PENDING", (), "qfw-cluster",
+                   execution_id="new-run", hres="qpu_nwqsim:1", reason="Resources")
+    old = dataclasses.replace(allocation(), allocation_id="qfw-cluster:42:old-run")
+    row = correlate([job], [old])[0]
+    assert row["allocations"] == [] and row["qstate"] == "WAITING"
+    assert row["hres"] == "qpu_nwqsim:1" and row["reason"] == "Resources"
+    current = dataclasses.replace(old, allocation_id="qfw-cluster:42:new-run")
+    assert correlate([job], [current])[0]["qstate"] == "ACCEPTED"

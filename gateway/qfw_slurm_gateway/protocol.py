@@ -159,6 +159,7 @@ class ReserveRequest:
     service_ids: tuple[str, ...]
     hetero_job_id: int | None = None
     hetero_component: int | None = None
+    execution_id: str | None = None
 
 
 

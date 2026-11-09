@@ -27,6 +27,9 @@ class SlurmJob:
     cluster_name: str = ""
     heterogeneous_job_id: str = ""
     heterogeneous_job_offset: int | None = None
+    execution_id: str = ""
+    hres: str = ""
+    reason: str = ""
 
 
 @dataclass(frozen=True)

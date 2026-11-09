@@ -127,6 +127,9 @@ def _job(row: Any, default_cluster: str = "") -> SlurmJob:
         cluster_name=str(row.get("cluster") or default_cluster),
         heterogeneous_job_id=heterogeneous_id,
         heterogeneous_job_offset=offset,
+        execution_id=str(_nested(row, "step_id", "sluid") or ""),
+        hres=str(row.get("licenses") or ""),
+        reason=str(row.get("state_reason") or ""),
     )
 
 
@@ -140,7 +143,7 @@ def _identifier(value: Any) -> str:
 
 def _optional_identifier(value: Any) -> str:
     identifier = _identifier(value)
-    return "" if identifier in {"", "0"} else identifier
+    return "" if identifier in {"", "0", "4294967294", "4294967295"} else identifier
 
 
 def _nested(mapping: dict[str, Any], *path: str) -> Any:

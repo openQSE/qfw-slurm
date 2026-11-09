@@ -330,24 +330,29 @@ Files: `spank_quantum.c:inject_reservation_context`, native `environment.c`,
 gateway lookup/verifier, inspection `models.py`, `slurm.py`, `qpm.py`,
 `sinfo.py`, `squeue.py` and `tests/inspect`.
 
-- [ ] Retain canonical `QFW_RESERVATIONS` JSON and remote SPANK environment
+- [x] Retain canonical `QFW_RESERVATIONS` JSON and remote SPANK environment
   injection for accepted HRES jobs.
-- [ ] Recognize direct HRES quantum submissions as well as SPANK submissions
+- [x] Recognize direct HRES quantum submissions as well as SPANK submissions
   and retain normal handling for classical-only jobs.
-- [ ] Resolve current known context for batch and repeated `srun` steps,
+- [x] Resolve current known context for batch and repeated `srun` steps,
   including heterogeneous membership and execution changes.
-- [ ] Adapt inspection joins and status diagnostics to current HRES identity,
+- [x] Adapt inspection joins and status diagnostics to current HRES identity,
   layer mapping, QPM state and known pending cleanup.
-- [ ] Add context and inspection tests for direct HRES jobs, repeated steps,
+- [x] Add context and inspection tests for direct HRES jobs, repeated steps,
   requeue separation, group placement and gateway access denial.
 
-- [ ] Phase 8 test and review: run the applicable checks/tests, review the
+- [x] Phase 8 test and review: run the applicable checks/tests, review the
   resulting changes and evidence against every item listed in this phase,
   resolve any omissions or failures, and record the commands and results.
   Mark this phase complete only after the review confirms all listed work
   is implemented and verified, before starting dependent phases.
 
 Check: existing QFw clients consume the same accepted reservation-set format.
+
+> Phase 8 evidence: 11/11 aggregate CTest and four focused live context tests
+> pass, including direct HRES, repeated steps and both heterogeneous placements.
+> Lookup tests reject another owner and a prior SLUID. Inspection uses the
+> execution-qualified provider allocation ID to exclude retained older runs.
 
 ## 9. Replace packaging, configuration and documentation
 
