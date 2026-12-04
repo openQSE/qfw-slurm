@@ -62,6 +62,11 @@ The default is
 Run the QSGP listener until SIGINT or SIGTERM. Under systemd, readiness and
 stopping state are sent through
 .BR sd_notify (3).
+On SIGHUP, which
+.B systemctl reload qfw-slurm-gateway
+sends, read the configuration file again and apply it. See
+.BR qfw-slurm-gateway.yaml (5)
+for the keys a reload applies.
 .TP
 .BI status " job-id"
 Print the allocation, reservation rows, response record, and lifecycle state

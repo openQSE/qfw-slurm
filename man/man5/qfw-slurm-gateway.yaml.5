@@ -67,6 +67,28 @@ used by
 .B path
 Absolute path to the protected SQLite reservation journal. The gateway service
 account must own its parent directory.
+.SH CHANGES TO A RUNNING GATEWAY
+The gateway reads this file when it starts and again on SIGHUP, which
+.B systemctl reload qfw-slurm-gateway
+sends. A reload applies
+.BR accepted-uids ,
+.BR request-timeout-seconds ,
+.BR max-credential-bytes ,
+.B max-frame-bytes
+and the Slurm
+.BR command .
+The listen
+.B host
+and
+.BR port ,
+.BR cluster-name ,
+.BR connect-timeout-seconds ,
+the
+.B qfw
+section and the journal
+.B path
+need a restart. A reload that finds one of them changed applies nothing and
+logs their names. A file that fails validation also applies nothing.
 .SH EXAMPLE
 .nf
 listen:

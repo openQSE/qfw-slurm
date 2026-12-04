@@ -9,6 +9,10 @@ Slurm
 .B --qpu
 name to one exact directory-service QPM service ID.
 .PP
+Each reader opens the file for each operation: the helper and the driver at
+every invocation, remote SPANK at every job step it serves. An edit applies to
+the next operation without restarting the gateway.
+.PP
 The file must be owned by root and must not be group- or world-writable. It
 must remain readable by the controller's configured
 .B SlurmUser

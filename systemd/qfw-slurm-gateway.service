@@ -15,6 +15,7 @@ StateDirectoryMode=0700
 WorkingDirectory=/var/lib/qfw-slurm-gateway
 UMask=0077
 ExecStart=/bin/bash -c 'source "${QFW_PREFIX}/bin/qfw-activate" --venv "${QFW_VENV}" && exec qfw-slurm-gateway-launch --config "${QFW_SLURM_CONFIG}" serve'
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true

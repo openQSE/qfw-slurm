@@ -15,6 +15,7 @@ from .config import load_config
 from .defw_client import QFwAdapter
 from .journal import Journal
 from .protocol import ReleaseRequest, response_to_dict
+from .reload import reload_config
 from .server import GatewayServer
 from .service import GatewayService
 from .slurm_verifier import SlurmVerifier
@@ -57,7 +58,13 @@ def _notify_service_manager(message: str) -> None:
         notify.sendall(message.encode("utf-8"))
 
 
-async def _serve(config) -> None:
+def _reload(config_path, server, verifier) -> None:
+    result = reload_config(config_path, server, verifier)
+    state = "applied" if result["applied"] else "not applied"
+    _notify_service_manager(f"STATUS=configuration reload {state}")
+
+
+async def _serve(config, config_path) -> None:
     journal = Journal(config.journal_path)
     adapter = QFwAdapter(
         str(config.qfw_site_config),
@@ -79,6 +86,9 @@ async def _serve(config) -> None:
     stopped = asyncio.Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(signum, stopped.set)
+    loop.add_signal_handler(
+        signal.SIGHUP, _reload, config_path, server, verifier
+    )
     await server.start()
     _notify_service_manager("READY=1\nSTATUS=QSGP listener is ready")
     try:
@@ -158,7 +168,7 @@ def main() -> int:
     )
     config = load_config(args.config)
     if args.command == "serve":
-        asyncio.run(_serve(config))
+        asyncio.run(_serve(config, args.config))
         return 0
     if args.command == "retry-release":
         print(json.dumps(asyncio.run(_retry(config, args)), indent=2, sort_keys=True))
